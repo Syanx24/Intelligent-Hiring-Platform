@@ -19,9 +19,8 @@ Object.assign(process.env, {
   JWT_SECRET: randomBytes(32).toString("hex"),
   ABOUT_US_ADMIN_PASSWORD: "test-password",
 });
-const { app } = await import("./src/expressApp.js");
+const { default: app } = await import("./src/server.js");
 const { default: cloudinary } = await import("./src/config/cloudinary.js");
-const { validateRuntime } = await import("./src/config/runtime.js");
 const assets = new Map();
 let db, server, base;
 const realFetch = globalThis.fetch;
@@ -29,9 +28,6 @@ const realFetch = globalThis.fetch;
 before(async () => {
   db = await MongoMemoryServer.create({ instance: { launchTimeout: 120000 }, binary: { downloadDir: "./node_modules/.cache/mongodb" } });
   process.env.MONGODB_URI = db.getUri();
-  validateRuntime();
-  await mongoose.connect(db.getUri());
-  await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
   server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   base = "http://127.0.0.1:" + server.address().port + "/api";
@@ -94,7 +90,8 @@ const credentials = (role, id) => ({ role, name: "Alex Developer", email: id + "
 const register = (role, id) => api("POST", "/auth/register", 201, null, credentials(role, id));
 
 test("readiness, input limits, CORS and OAuth callback validation", async () => {
-  assert.deepEqual(await api("GET", "/ready", 200), { ready: true });
+  const readiness = await Promise.all([api("GET", "/ready", 200), api("GET", "/ready", 200)]);
+  assert.deepEqual(readiness, [{ ready: true }, { ready: true }]);
   await api("GET", "/health", 403, null, undefined, { Origin: "https://other.vercel.app" });
   await api("GET", "/health", 200, null, undefined, { Origin: "https://hiring.example" });
   await api("GET", "/jobs?search[]=x", 400);
