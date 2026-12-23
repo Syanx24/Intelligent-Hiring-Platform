@@ -31,6 +31,9 @@ const candidateSchema = new mongoose.Schema(
 candidateSchema.methods.toSafeJSON = function toSafeJSON() {
   const candidate = this.toObject();
   delete candidate.password;
+  if (candidate.resumeUrl?.startsWith("private:")) {
+    candidate.resumeUrl = "/api/resumes/user/" + candidate._id;
+  }
   delete candidate.resumeData;
   delete candidate.resumeFileName;
   delete candidate.resumeFileSize;

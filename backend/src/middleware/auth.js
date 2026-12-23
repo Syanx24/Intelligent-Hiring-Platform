@@ -2,7 +2,6 @@ import jwt from "jsonwebtoken";
 import Candidate from "../models/Candidate.js";
 import Recruiter from "../models/Recruiter.js";
 
-const JWT_SECRET = process.env.JWT_SECRET || "hire_me_jwt_token_secret_key_2026";
 
 async function findAccount(decoded) {
   if (decoded.role === "candidate") return Candidate.findById(decoded.userId);
@@ -20,7 +19,7 @@ export async function authRequired(req, res, next) {
     const token = authHeader.slice("Bearer ".length).trim();
     if (!token) return res.status(401).json({ message: "Authentication token missing." });
 
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
     const account = await findAccount(decoded);
     if (!account) {
       return res.status(401).json({ message: "User session is invalid or user no longer exists." });
@@ -32,6 +31,7 @@ export async function authRequired(req, res, next) {
     if (error.name === "TokenExpiredError") {
       return res.status(401).json({ message: "Session expired. Please log in again." });
     }
+    if (!(error instanceof jwt.JsonWebTokenError)) return next(error);
     return res.status(401).json({ message: "Invalid authentication token." });
   }
 }
@@ -49,15 +49,6 @@ export function roleRequired(roles = []) {
   };
 }
 
-export async function optionalAuth(req, _res, next) {
-  try {
-    const authHeader = req.headers.authorization;
-    if (authHeader?.startsWith("Bearer ")) {
-      const decoded = jwt.verify(authHeader.slice("Bearer ".length).trim(), JWT_SECRET);
-      req.user = await findAccount(decoded);
-    }
-  } catch {
-    req.user = null;
-  }
-  next();
+export function optionalAuth(req, res, next) {
+  return req.headers.authorization === undefined ? next() : authRequired(req, res, next);
 }

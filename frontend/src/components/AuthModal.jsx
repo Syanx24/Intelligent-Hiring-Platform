@@ -65,7 +65,7 @@ export default function AuthModal({
 
   if (!isOpen) return null;
 
-  const handleGithubLogin = () => {
+  const handleGithubLogin = async () => {
     clearErrors();
     const isLocal =
       typeof window !== "undefined" &&
@@ -85,7 +85,15 @@ export default function AuthModal({
       ? `${backendUrl}/api/auth/github?role=${role}&return_to=${returnTo}`
       : `/api/auth/github?role=${role}&return_to=${returnTo}`;
 
-    window.location.href = targetUrl;
+    try {
+      const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+      const verifier = hex(crypto.getRandomValues(new Uint8Array(32)));
+      const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+      sessionStorage.setItem("github_verifier", verifier);
+      window.location.href = targetUrl + "&challenge=" + hex(new Uint8Array(hash));
+    } catch {
+      window.location.href = "/?oauth_error=GitHub%20login%20requires%20HTTPS%20and%20browser%20storage.";
+    }
   };
 
   const handleFillDemo = (type) => {

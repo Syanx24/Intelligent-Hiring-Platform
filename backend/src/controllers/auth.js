@@ -1,3 +1,5 @@
+import { clientOrigins } from "../config/runtime.js";
+import LoginGrant from "../models/LoginGrant.js";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import Candidate from "../models/Candidate.js";
@@ -45,6 +47,7 @@ function registrationErrors({ name, email, password, role, githubUrl }) {
   if (typeof password !== "string" || !password) {
     errors.push("Password is required.");
   } else {
+    if (bcrypt.truncates(password)) errors.push("Password cannot exceed 72 bytes.");
     for (const rule of passwordRules) {
       if (!rule.pattern.test(password)) errors.push(rule.message);
     }
@@ -133,20 +136,10 @@ export async function login(req, res, next) {
 
     const email = cleanEmail(rawEmail);
     const Account = role === "candidate" ? Candidate : Recruiter;
-    const OtherAccount = role === "candidate" ? Recruiter : Candidate;
     const account = await Account.findOne({ email }).select("+password");
-    if (!account) {
-      const accountInOtherRole = await OtherAccount.exists({ email });
-      if (accountInOtherRole) {
-        return res.status(401).json({
-          message: `This email is registered as a ${role === "candidate" ? "recruiter" : "candidate"}.`,
-        });
-      }
-      return res.status(404).json({ message: "Email not present." });
-    }
-
-    if (typeof password !== "string" || !(await bcrypt.compare(password, account.password))) {
-      return res.status(401).json({ message: "Wrong Credential." });
+    if (!account?.password || typeof password !== "string" || bcrypt.truncates(password) ||
+        !(await bcrypt.compare(password, account.password))) {
+      return res.status(401).json({ message: "Invalid email, role or password." });
     }
 
     return res.json({
@@ -159,53 +152,25 @@ export async function login(req, res, next) {
   }
 }
 
-function getAllowedClientOrigins() {
-  const envOrigins = (process.env.CLIENT_URL || "")
-    .split(",")
-    .map((origin) => origin.trim().replace(/\/$/, ""))
-    .filter(Boolean);
-  return Array.from(
-    new Set([
-      "http://localhost:5173",
-      "http://localhost:3000",
-      "http://127.0.0.1:5173",
-      "http://127.0.0.1:3000",
-      ...envOrigins,
-    ]),
-  );
-}
-
-function resolveClientUrl(requestedUrl) {
-  const allowed = getAllowedClientOrigins();
-
-  if (requestedUrl && typeof requestedUrl === "string") {
-    try {
-      const parsed = new URL(requestedUrl);
-      const origin = parsed.origin.replace(/\/$/, "");
-
-      if (allowed.includes(origin) || parsed.hostname.endsWith(".vercel.app")) {
-        return origin;
-      }
-    } catch {
-      // Ignore invalid URL
-    }
+function resolveClientUrl(requested) {
+  if (typeof requested === "string" && URL.canParse(requested)) {
+    const origin = new URL(requested).origin;
+    if (clientOrigins.has(origin)) return origin;
   }
-
-  // Fallback: prioritize production origin if configured, else default to first allowed origin
-  const prodOrigin = allowed.find(
-    (origin) => !origin.includes("localhost") && !origin.includes("127.0.0.1"),
-  );
-  return prodOrigin || allowed[0] || "http://localhost:5173";
+  return clientOrigins.values().next().value;
 }
 
-function getCallbackUrl(req) {
-  if (process.env.GITHUB_CALLBACK_URL) {
-    return process.env.GITHUB_CALLBACK_URL.trim();
-  }
-  const protocol = req.headers["x-forwarded-proto"] || req.protocol || "http";
-  const host = req.headers["x-forwarded-host"] || req.get("host");
-  return `${protocol}://${host}/api/auth/github/callback`;
+function getCallbackUrl() {
+  return process.env.GITHUB_CALLBACK_URL?.trim() ||
+    "http://localhost:" + (process.env.PORT || 5000) + "/api/auth/github/callback";
 }
+
+const cookieOptions = {
+  httpOnly: true,
+  sameSite: "lax",
+  secure: getCallbackUrl().startsWith("https://"),
+  path: "/api/auth/github/callback",
+};
 
 export function getGithubAuthStatus(_req, res) {
   const configured = Boolean(
@@ -231,15 +196,24 @@ export function initiateGithubAuth(req, res) {
     );
   }
 
+  if (!["company", "candidate"].includes(role)) {
+    return res.status(400).json({ message: "Invalid role." });
+  }
+  const challenge = req.query.challenge;
+  if (typeof challenge !== "string" || !/^[a-f0-9]{64}$/.test(challenge)) {
+    return res.status(400).json({ message: "Please start GitHub sign-in from the portal." });
+  }
   const state = Buffer.from(
     JSON.stringify({
       role,
       clientUrl,
+      challenge,
       nonce: crypto.randomBytes(16).toString("hex"),
     }),
   ).toString("base64url");
 
-  const callbackUrl = getCallbackUrl(req);
+  res.cookie("github_state", state, { ...cookieOptions, maxAge: 600000 });
+  const callbackUrl = getCallbackUrl();
   const githubAuthorizeUrl = new URL("https://github.com/login/oauth/authorize");
   githubAuthorizeUrl.searchParams.set("client_id", clientId);
   githubAuthorizeUrl.searchParams.set("redirect_uri", callbackUrl);
@@ -253,15 +227,18 @@ export async function githubAuthCallback(req, res, next) {
   let clientUrl = resolveClientUrl();
   const { code, state, error: oauthError, error_description: errorDescription } = req.query;
 
-  let requestedRole = "candidate";
+  const cookie = req.headers.cookie?.split(/;\s*/).find((v) => v.startsWith("github_state="));
+  res.clearCookie("github_state", cookieOptions);
+  let requestedRole, challenge;
   try {
-    if (state) {
-      const decoded = JSON.parse(Buffer.from(state, "base64url").toString("utf-8"));
-      if (decoded.role) requestedRole = normalizeRole(decoded.role);
-      if (decoded.clientUrl) clientUrl = resolveClientUrl(decoded.clientUrl);
-    }
+    if (typeof state !== "string" || cookie !== "github_state=" + state) throw new Error();
+    const decoded = JSON.parse(Buffer.from(state, "base64url").toString());
+    requestedRole = decoded.role;
+    challenge = decoded.challenge;
+    if (!["candidate", "company"].includes(requestedRole)) throw new Error();
+    clientUrl = resolveClientUrl(decoded.clientUrl);
   } catch {
-    // Ignore malformed state and default to candidate.
+    return res.status(400).json({ message: "Invalid or expired GitHub login. Please sign in again." });
   }
 
   if (oauthError) {
@@ -272,7 +249,7 @@ export async function githubAuthCallback(req, res, next) {
     );
   }
 
-  if (!code) {
+  if (typeof code !== "string" || !code) {
     return res.redirect(
       `${clientUrl}?oauth_error=${encodeURIComponent("No authorization code received from GitHub.")}`,
     );
@@ -280,6 +257,7 @@ export async function githubAuthCallback(req, res, next) {
 
   try {
     const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
+      signal: AbortSignal.timeout(10000),
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -302,6 +280,7 @@ export async function githubAuthCallback(req, res, next) {
     }
 
     const userRes = await fetch("https://api.github.com/user", {
+      signal: AbortSignal.timeout(10000),
       headers: {
         Authorization: `Bearer ${tokenData.access_token}`,
         "User-Agent": "Northstar-Hiring-App",
@@ -317,29 +296,19 @@ export async function githubAuthCallback(req, res, next) {
 
     const ghUser = await userRes.json();
 
-    let email = ghUser.email;
-    if (!email) {
-      const emailRes = await fetch("https://api.github.com/user/emails", {
-        headers: {
-          Authorization: `Bearer ${tokenData.access_token}`,
-          "User-Agent": "Northstar-Hiring-App",
-          Accept: "application/vnd.github.v3+json",
-        },
-      });
-      if (emailRes.ok) {
-        const emails = await emailRes.json();
-        const primary =
-          emails.find((e) => e.primary && e.verified) ||
-          emails.find((e) => e.verified) ||
-          emails[0];
-        if (primary?.email) email = primary.email;
-      }
+    const emailRes = await fetch("https://api.github.com/user/emails", {
+      signal: AbortSignal.timeout(10000),
+      headers: {
+        Authorization: "Bearer " + tokenData.access_token,
+        "User-Agent": "Intelligent-Hiring-Platform",
+      },
+    });
+    const emails = emailRes.ok ? await emailRes.json() : [];
+    const primary = emails.find((entry) => entry.primary && entry.verified);
+    if (!isValidEmail(primary?.email) || !ghUser.id) {
+      return res.redirect(clientUrl + "?oauth_error=GitHub%20verified%20primary%20email%20required.");
     }
-
-    if (!email) {
-      email = `${ghUser.login || ghUser.id}@users.noreply.github.com`;
-    }
-    email = cleanEmail(email);
+    const email = cleanEmail(primary.email);
 
     const githubIdStr = String(ghUser.id);
     let account = null;
@@ -350,21 +319,10 @@ export async function githubAuthCallback(req, res, next) {
     }
 
     if (!account) {
-      account = await Candidate.findOne({ email });
+      account = await Candidate.findOne({ email }) || await Recruiter.findOne({ email });
       if (account) {
-        account.githubId = githubIdStr;
-        account.authProvider = "github";
-        if (!account.avatarUrl && ghUser.avatar_url) account.avatarUrl = ghUser.avatar_url;
-        if (!account.githubUrl && ghUser.login) account.githubUrl = `https://github.com/${ghUser.login}`;
-        await account.save();
-      } else {
-        account = await Recruiter.findOne({ email });
-        if (account) {
-          account.githubId = githubIdStr;
-          account.authProvider = "github";
-          if (!account.avatarUrl && ghUser.avatar_url) account.avatarUrl = ghUser.avatar_url;
-          await account.save();
-        }
+        // A local account has no verified email. Do not silently link identities.
+        return res.redirect(clientUrl + "?oauth_error=Email%20already%20registered.%20Use%20your%20original%20login.");
       }
     }
 
@@ -403,14 +361,38 @@ export async function githubAuthCallback(req, res, next) {
       }
     }
 
-    const token = generateToken(account);
-    return res.redirect(
-      `${clientUrl}/?oauth_token=${encodeURIComponent(token)}&oauth_status=success`,
-    );
+    // Only a short-lived, single-use grant crosses the browser redirect.
+    const grant = crypto.randomBytes(32).toString("hex");
+    await LoginGrant.create({
+      digest: digest(grant), challenge, userId: account._id, role: account.role,
+      expiresAt: new Date(Date.now() + 60000),
+    });
+    return res.redirect(clientUrl + "/#oauth_code=" + grant);
   } catch (err) {
-    console.error("GitHub OAuth Callback Error:", err);
+    console.error("GitHub OAuth callback failed:", err.name);
     return res.redirect(
       `${clientUrl}?oauth_error=${encodeURIComponent("An error occurred during GitHub authentication.")}`,
     );
+  }
+}
+
+function digest(value) {
+  return crypto.createHash("sha256").update(value).digest("hex");
+}
+
+export async function exchangeGithubGrant(req, res, next) {
+  try {
+    const { code, verifier } = req.body ?? {};
+    if (typeof code !== "string" || typeof verifier !== "string" || code.length !== 64 || verifier.length !== 64) {
+      return res.status(400).json({ message: "Invalid sign-in request." });
+    }
+    const grant = await LoginGrant.findOneAndDelete({
+      digest: digest(code), challenge: digest(verifier), expiresAt: { $gt: new Date() },
+    });
+    const account = grant && await (grant.role === "company" ? Recruiter : Candidate).findById(grant.userId);
+    if (!account) return res.status(401).json({ message: "Sign-in expired. Try again." });
+    return res.json({ token: generateToken(account), user: account.toSafeJSON() });
+  } catch (error) {
+    return next(error);
   }
 }

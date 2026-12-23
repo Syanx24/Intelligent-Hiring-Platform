@@ -35,9 +35,10 @@ export function uploadCloudinaryImage(buffer, { publicId, folder }) {
 export function uploadCloudinaryPdf(buffer, { publicId, folder }) {
   return uploadBuffer(buffer, {
     resource_type: "raw",
+    type: "authenticated",
     folder,
     public_id: publicId,
-    overwrite: true,
+    overwrite: false,
     invalidate: true,
   });
 }

@@ -1,4 +1,5 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
+import { detectImage } from "./avatarController.js";
 import mongoose from "mongoose";
 import AboutImage from "../models/AboutImage.js";
 import {
@@ -62,6 +63,9 @@ export async function uploadAboutImage(req, res, next) {
     }
 
     const buffer = Buffer.from(match[2], "base64");
+    if (detectImage(buffer) !== match[1].toLowerCase()) {
+      return res.status(400).json({ message: "Invalid image data." });
+    }
     if (!buffer.length || buffer.length > MAX_IMAGE_SIZE) {
       return res.status(400).json({ message: "Images must be smaller than 3MB." });
     }

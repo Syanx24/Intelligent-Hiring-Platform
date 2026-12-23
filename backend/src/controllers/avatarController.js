@@ -3,30 +3,11 @@ import Candidate from "../models/Candidate.js";
 import Recruiter from "../models/Recruiter.js";
 import { deleteCloudinaryAsset, isCloudinaryConfigured, uploadCloudinaryImage } from "../config/cloudinary.js";
 
-const ALLOWED_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-  "image/svg+xml",
-]);
-
-const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg"];
-
-function detectContentType(fileData, fileName = "") {
-  const match = fileData.match(/^data:([^;]+);base64,/i);
-  if (match && ALLOWED_MIME_TYPES.has(match[1].toLowerCase())) {
-    return match[1].toLowerCase();
-  }
-
-  const lowerName = fileName.toLowerCase();
-  if (lowerName.endsWith(".png")) return "image/png";
-  if (lowerName.endsWith(".webp")) return "image/webp";
-  if (lowerName.endsWith(".gif")) return "image/gif";
-  if (lowerName.endsWith(".svg")) return "image/svg+xml";
-  if (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) return "image/jpeg";
-
+export function detectImage(buffer) {
+  if (buffer.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) return "image/png";
+  if (buffer.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex"))) return "image/jpeg";
+  if (/^GIF8[79]a/.test(buffer.subarray(0, 6).toString())) return "image/gif";
+  if (buffer.subarray(0, 4).toString() === "RIFF" && buffer.subarray(8, 12).toString() === "WEBP") return "image/webp";
   return null;
 }
 
@@ -38,21 +19,11 @@ export async function uploadAvatar(req, res, next) {
     }
 
     const safeFileName = typeof fileName === "string" ? fileName.trim() : "avatar.jpg";
-    const contentType = detectContentType(fileData, safeFileName);
-    const hasImagePrefix = fileData.startsWith("data:image/");
-    const hasAllowedExt = ALLOWED_EXTENSIONS.some((ext) => safeFileName.toLowerCase().endsWith(ext));
-
-    if (!contentType && !hasImagePrefix && !hasAllowedExt) {
-      return res.status(400).json({
-        message: "Only JPEG, PNG, WEBP, GIF, or SVG image files are supported.",
-      });
-    }
-
-    const base64Data = fileData.replace(/^data:[^;]+;base64,/i, "");
-    const buffer = Buffer.from(base64Data, "base64");
-
-    if (buffer.length === 0) {
-      return res.status(400).json({ message: "Uploaded image appears to be empty." });
+    const match = /^data:(image\/(?:jpeg|png|gif|webp));base64,([a-z0-9+/]+={0,2})$/i.exec(fileData);
+    const buffer = match && Buffer.from(match[2], "base64");
+    const contentType = buffer && detectImage(buffer);
+    if (!contentType || contentType !== match[1].toLowerCase()) {
+      return res.status(400).json({ message: "Choose a JPEG, PNG, GIF or WEBP image." });
     }
 
     // Maximum 3MB file size limit for avatars
@@ -98,7 +69,8 @@ export async function uploadAvatar(req, res, next) {
 export async function removeAvatar(req, res, next) {
   try {
     const user = req.user;
-    await deleteCloudinaryAsset(user.avatarUrl, "image");
+    const ownedPath = "/intelligent-hiring/avatars/" + user.role + "-" + user._id + ".";
+    if (user.avatarUrl?.includes(ownedPath)) await deleteCloudinaryAsset(user.avatarUrl, "image");
     user.avatarData = undefined;
     user.avatarFileName = "";
     user.avatarContentType = "image/jpeg";
@@ -141,7 +113,9 @@ export async function streamAvatar(req, res, next) {
       return res.status(404).json({ message: "No profile photo found." });
     }
 
-    res.setHeader("Content-Type", user.avatarContentType || "image/jpeg");
+    const type = detectImage(user.avatarData);
+    if (!type) return res.status(415).json({ message: "Unsupported image." });
+    res.setHeader("Content-Type", type);
     res.setHeader("Content-Length", user.avatarData.length);
     res.setHeader("Cache-Control", "public, max-age=86400, stale-while-revalidate=43200");
     res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(user.avatarFileName || "avatar.jpg")}"`);

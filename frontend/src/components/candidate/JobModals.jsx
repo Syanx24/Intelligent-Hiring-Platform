@@ -1,3 +1,4 @@
+import { openResume, safeLink } from "../../service/apiClient.js";
 import { useState, useEffect } from "react";
 import { AlertCircle, ArrowRight, Check, Clock, Eye, FileText, FileUp, MapPin, Sparkles, X } from "lucide-react";
 import { CompanyMark, timeAgo } from "./jobUtils.jsx";
@@ -54,7 +55,7 @@ export function JobDetailsModal({ job, onClose, onApply, alreadyApplied = false 
         <div className="modal-body-content">
           {job.companyUser?.companyWebsite && (
             <a
-              href={job.companyUser.companyWebsite}
+              href={safeLink(job.companyUser.companyWebsite)}
               target="_blank"
               rel="noreferrer"
               className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 hover:text-emerald-800"
@@ -123,10 +124,11 @@ export function ApplicationModal({
   const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
-    if (user?.resumeUrl) {
-      setResumeUrl(user.resumeUrl);
-    }
-  }, [user]);
+    setResumeUrl(user?.resumeUrl || "");
+    setSelectedFileName("");
+    setSelectedFileSize(0);
+    setCvError("");
+  }, [job?._id, user?._id, user?.resumeUrl]);
 
   if (!job) return null;
 
@@ -318,7 +320,7 @@ export function ApplicationModal({
 
                     {resumeUrl && !resumeUrl.startsWith("data:") && (
                       <a
-                        href={resumeUrl}
+                        href={safeLink(resumeUrl)} onClick={openResume}
                         target="_blank"
                         rel="noreferrer"
                         className="text-[11px] font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 px-2 py-1 rounded-md shrink-0"
@@ -391,7 +393,7 @@ export function ApplicationModal({
               <button
                 type="submit"
                 className="btn-submit-apply"
-                disabled={status === "submitting"}
+                disabled={uploading || status === "submitting"}
               >
                 <span>
                   {status === "submitting" ? "Submitting application..." : "Send Application"}

@@ -1,3 +1,4 @@
+import { openResume, safeLink } from "../service/apiClient.js";
 import { useEffect, useMemo, useState } from "react";
 import Header from "../components/Header.jsx";
 import Footer from "../components/Footer.jsx";
@@ -525,7 +526,6 @@ export default function CandidatePage({
         headline: profileHeadline,
         githubUrl: profileGithub,
         portfolioUrl: profilePortfolio,
-        resumeUrl: profileResume,
         location: profileLocation,
         experienceYears: Number(profileExp) || 0,
         bio: profileBio,
@@ -973,7 +973,7 @@ export default function CandidatePage({
                   )}
                   {user.githubUrl && (
                     <a
-                      href={user.githubUrl}
+                      href={safeLink(user.githubUrl)}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 font-semibold transition"
@@ -983,7 +983,7 @@ export default function CandidatePage({
                   )}
                   {user.portfolioUrl && (
                     <a
-                      href={user.portfolioUrl}
+                      href={safeLink(user.portfolioUrl)}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 text-slate-300 hover:text-white transition"
@@ -1224,7 +1224,7 @@ export default function CandidatePage({
 
                         {job.companyUser?.companyWebsite && (
                           <a
-                            href={job.companyUser.companyWebsite}
+                            href={safeLink(job.companyUser.companyWebsite)}
                             target="_blank"
                             rel="noreferrer"
                             className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-emerald-700 transition"
@@ -1354,7 +1354,7 @@ export default function CandidatePage({
                                 </>
                               )}
                               {job.companyUser?.companyWebsite && (
-                                <a href={job.companyUser.companyWebsite} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-slate-500 hover:text-emerald-700">
+                                <a href={safeLink(job.companyUser.companyWebsite)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-slate-500 hover:text-emerald-700">
                                   <Globe size={11} /> Visit company website <ExternalLink size={9} />
                                 </a>
                               )}
@@ -1750,7 +1750,7 @@ export default function CandidatePage({
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <a
-                        href={profileResume}
+                        href={safeLink(profileResume)} onClick={openResume}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 hover:text-slate-950 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded-lg transition"

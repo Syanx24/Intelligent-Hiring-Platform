@@ -126,7 +126,7 @@ export default function RecruiterPage() {
         jobs={jobs}
         loadingJobs={loadingJobs}
         onRefreshJobs={loadJobs}
-        onJobUpdated={(updatedJob) => setJobs((current) => current.map((job) => job._id === updatedJob._id ? updatedJob : job))}
+        onJobUpdated={(updatedJob) => setJobs((current) => current.map((job) => job._id === updatedJob._id ? { ...job, ...updatedJob } : job))}
         postJobNotice={jobPostNotice}
         onDismissPostJobNotice={() => setJobPostNotice("")}
         user={user}

@@ -1,3 +1,4 @@
+import { openResume, safeLink } from "../../service/apiClient.js";
 import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
@@ -287,16 +288,21 @@ export default function RecruiterWorkspace({
   const [appliedCompare, setAppliedCompare] = useState(false);
   const [actionNotice, setActionNotice] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
-  const reload = () => {
-    setLoading(true);
-    getCompanyApplications()
-      .then(setApps)
-      .catch((e) => setError(e.message || "Could not load applications."))
-      .finally(() => setLoading(false));
-  };
+  const [refresh, setRefresh] = useState(0);
+  const reload = () => setRefresh((current) => current + 1);
   useEffect(() => {
-    reload();
-  }, []);
+    const controller = new AbortController();
+    setLoading(true);
+    getCompanyApplications({ signal: controller.signal })
+      .then(setApps)
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message || "Could not load applications.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [jobs, refresh]);
   const filteredApps = useMemo(
     () =>
       apps
@@ -848,7 +854,7 @@ export default function RecruiterWorkspace({
                 ["Portfolio", profile.candidateUser?.portfolioUrl],
                 ["CV", profile.resumeUrl || profile.candidateUser?.resumeUrl],
               ].map(([label, url]) => (
-                <a key={label} className={`rw-profile-link-card${url ? "" : " is-unavailable"}`} href={url || undefined} target={url ? "_blank" : undefined} rel={url ? "noreferrer" : undefined} aria-disabled={!url}>
+                <a key={label} className={`rw-profile-link-card${url ? "" : " is-unavailable"}`} href={safeLink(url)} onClick={label === "CV" ? openResume : undefined} target={url ? "_blank" : undefined} rel={url ? "noreferrer" : undefined} aria-disabled={!url}>
                   <b>{label}</b><span>{url ? (label === "CV" ? "Open CV" : "View profile") : "Not provided"}</span>
                 </a>
               ))}

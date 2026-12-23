@@ -8,6 +8,7 @@ import {
   updateApplicationStatus,
 } from "../controllers/applicationController.js";
 import {
+  exchangeGithubGrant,
   getGithubAuthStatus,
   githubAuthCallback,
   initiateGithubAuth,
@@ -53,7 +54,10 @@ import {
   updatePlanCompletion,
 } from "../features/improvement/controller.js";
 
+import { validateFields } from "../middleware/validate.js";
+
 const router = Router();
+router.use(validateFields);
 
 // Service health endpoint.
 router.get("/health", (_req, res) => res.json({ status: "ok" }));
@@ -75,6 +79,7 @@ router.post("/auth/register", register);
 router.post("/auth/login", login);
 router.get("/auth/github", initiateGithubAuth);
 router.get("/auth/github/callback", githubAuthCallback);
+router.post("/auth/github/exchange", exchangeGithubGrant);
 router.get("/auth/github/status", getGithubAuthStatus);
 
 router.get(
@@ -113,7 +118,8 @@ router.get("/applications/company/job/:jobId", authRequired, roleRequired("compa
 router.get("/applications/company/all", authRequired, roleRequired("company"), getCompanyApplications);
 router.patch("/applications/:id/status", authRequired, roleRequired("company"), updateApplicationStatus);
 
-// Resume file streaming routes.
+// Require a valid session even for legacy resume links.
+router.use("/resumes", authRequired);
 router.get("/resumes/user/:candidateId", streamCandidateResume);
 router.get("/resumes/application/:applicationId", streamApplicationResume);
 router.get("/resumes/:id", (req, res, next) => {
@@ -124,6 +130,12 @@ router.get("/resumes/:id", (req, res, next) => {
 // Improvement-plan feature routes.
 router.get("/improvement-plans", listPlans);
 router.post("/improvement-plans", createPlan);
-router.patch("/improvement-plans/:id", updatePlanCompletion);
+router.patch("/improvement-plans/:id", authRequired, (req, res, next) => {
+  const admins = (process.env.ROADMAP_ADMIN_IDS || "").split(",").map((id) => id.trim());
+  if (!admins.includes(req.user.id)) {
+    return res.status(403).json({ message: "Only a roadmap administrator can change completion." });
+  }
+  return updatePlanCompletion(req, res, next);
+});
 
 export default router;

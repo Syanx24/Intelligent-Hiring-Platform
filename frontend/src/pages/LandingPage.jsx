@@ -34,9 +34,8 @@ import Header from "../components/Header.jsx";
 import { ApplicationModal, JobDetailsModal } from "../components/candidate/JobModals.jsx";
 import { CompanyMark, timeAgo } from "../components/candidate/jobUtils.jsx";
 import Improvement from "../features/improvements/Improvement.jsx";
-import { clearStoredAuth, getStoredUser, setStoredAuth } from "../service/apiClient.js";
+import { clearStoredAuth, getStoredUser, requestJson, setStoredAuth } from "../service/apiClient.js";
 import { submitApplication } from "../service/application/jobApplicationAPI.js";
-import { getCurrentUser } from "../service/authAPI.js";
 import { getJobs } from "../service/JobList/jobListAPI.js";
 
 // Demo candidates for the Interactive Live Profile Scanner
@@ -218,21 +217,24 @@ export default function LandingPage() {
     navigate(user.role === "candidate" ? "/candidate" : "/recruiter", { replace: true });
   };
 
-  // OAuth query param handling
+  // Exchange the one-time GitHub code using this tab’s verifier.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const oauthToken = params.get("oauth_token");
+    const code = new URLSearchParams(window.location.hash.slice(1)).get("oauth_code");
     const oauthError = params.get("oauth_error");
 
-    if (oauthToken) {
+    if (code) {
       window.history.replaceState({}, document.title, window.location.pathname);
-      setStoredAuth(oauthToken, null);
-      getCurrentUser().then((user) => {
-        if (user) {
-          setStoredAuth(oauthToken, user);
-          handleAuthSuccess(user);
-        }
-      });
+      const verifier = sessionStorage.getItem("github_verifier");
+      sessionStorage.removeItem("github_verifier");
+      requestJson("/api/auth/github/exchange", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, verifier }),
+      }).then(({ token, user }) => {
+        setStoredAuth(token, user);
+        handleAuthSuccess(user);
+      }).catch((error) => setAuth({ isOpen: true, role: "candidate", oauthError: error.message }));
     } else if (oauthError) {
       window.history.replaceState({}, document.title, window.location.pathname);
       setAuth({ isOpen: true, role: "candidate", oauthError });

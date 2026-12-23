@@ -25,4 +25,7 @@ const jobDetailSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+jobDetailSchema.index({ companyUser: 1, createdAt: -1 });
+jobDetailSchema.index({ status: 1, featured: -1, createdAt: -1 });
+
 export default mongoose.models.JobDetail || mongoose.model("JobDetail", jobDetailSchema);
