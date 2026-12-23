@@ -2,7 +2,7 @@ import express from "express";
 import cors from "cors";
 import mongoose from "mongoose";
 import apiRouter from "./routes/index.js";
-import { clientOrigins, validateRuntime } from "./config/runtime.js";
+import { clientOrigins, ConfigurationError, validateRuntime } from "./config/runtime.js";
 import Application from "./models/Application.js";
 import Candidate from "./models/Candidate.js";
 import Recruiter from "./models/Recruiter.js";
@@ -48,7 +48,7 @@ app.use("/api", async (_req, res, next) => {
   try {
     await initializeApi();
   } catch (error) {
-    console.error("API initialization failed:", error.name);
+    console.error("API initialization failed:", error instanceof ConfigurationError ? error.message : error.name);
     return res.status(503).json({ ready: false });
   }
   next();
