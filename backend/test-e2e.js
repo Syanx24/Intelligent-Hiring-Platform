@@ -9,10 +9,10 @@ import { MongoMemoryServer } from "mongodb-memory-server-core";
 // Never load developer credentials or write to a configured database.
 Object.assign(process.env, {
   NODE_ENV: "production",
-  CLIENT_URL: "https://hiring.example",
+  CLIENT_URL: "http://localhost:5173,https://hiring.example/,https://invalid.example/path",
   GITHUB_CLIENT_ID: "test",
   GITHUB_CLIENT_SECRET: "test",
-  GITHUB_CALLBACK_URL: "https://api.example/api/auth/github/callback",
+  GITHUB_CALLBACK_URL: "https://api.example/api/auth/github/callback ",
   CLOUDINARY_CLOUD_NAME: "test",
   CLOUDINARY_API_KEY: "test",
   CLOUDINARY_API_SECRET: "test",
@@ -92,6 +92,13 @@ const register = (role, id) => api("POST", "/auth/register", 201, null, credenti
 test("readiness, input limits, CORS and OAuth callback validation", async () => {
   const readiness = await Promise.all([api("GET", "/ready", 200), api("GET", "/ready", 200)]);
   assert.deepEqual(readiness, [{ ready: true }, { ready: true }]);
+  for (const path of ["/jobs", "/improvement-plans"]) {
+    const result = await api("GET", path, 200, null, undefined, { Origin: "https://hiring.example" });
+    assert.ok(Array.isArray(result));
+  }
+  for (const origin of ["http://localhost:5173", "https://invalid.example"]) {
+    await api("GET", "/jobs", 403, null, undefined, { Origin: origin });
+  }
   await api("GET", "/health", 403, null, undefined, { Origin: "https://other.vercel.app" });
   await api("GET", "/health", 200, null, undefined, { Origin: "https://hiring.example" });
   await api("GET", "/jobs?search[]=x", 400);
