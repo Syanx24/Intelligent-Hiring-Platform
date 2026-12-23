@@ -1,7 +1,7 @@
 const githubUsernameFromUrl = (value) => {
   try {
     const parsed = new URL(value);
-    if (parsed.hostname.toLowerCase() !== "github.com") return "";
+    if (!["github.com", "www.github.com"].includes(parsed.hostname.toLowerCase())) return "";
     return parsed.pathname.split("/").filter(Boolean)[0] || "";
   } catch {
     return "";
@@ -15,14 +15,15 @@ export async function getGithubSummary(req, res, next) {
       return res.status(400).json({ message: "Enter a valid GitHub profile URL." });
     }
 
+    const signal = AbortSignal.timeout(12000);
     const headers = {
       Accept: "application/vnd.github+json",
       "User-Agent": "Intelligent-Hiring-Platform",
       ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}),
     };
     const [userResponse, reposResponse] = await Promise.all([
-      fetch(`https://api.github.com/users/${encodeURIComponent(username)}`, { headers }),
-      fetch(`https://api.github.com/users/${encodeURIComponent(username)}/repos?sort=updated&per_page=5`, { headers }),
+      fetch(`https://api.github.com/users/${encodeURIComponent(username)}`, { headers, signal }),
+      fetch(`https://api.github.com/users/${encodeURIComponent(username)}/repos?sort=updated&per_page=5`, { headers, signal }),
     ]);
     if (userResponse.status === 404) return res.status(404).json({ message: "GitHub profile was not found." });
     if (!userResponse.ok || !reposResponse.ok) {
@@ -34,8 +35,8 @@ export async function getGithubSummary(req, res, next) {
     const repositories = await Promise.all(repos.map(async (repo) => {
       const repositoryPath = `https://api.github.com/repos/${encodeURIComponent(username)}/${encodeURIComponent(repo.name)}`;
       const [commitsResponse, pullsResponse] = await Promise.all([
-        fetch(`${repositoryPath}/commits?per_page=1`, { headers }),
-        fetch(`${repositoryPath}/pulls?state=all&per_page=1`, { headers }),
+        fetch(`${repositoryPath}/commits?per_page=1`, { headers, signal }),
+        fetch(`${repositoryPath}/pulls?state=all&per_page=1`, { headers, signal }),
       ]);
       const getCount = async (response) => {
         if (!response.ok) return null;
@@ -79,6 +80,7 @@ export async function getGithubSummary(req, res, next) {
       repositories,
     });
   } catch (error) {
+    if (error.name === "TimeoutError") return res.status(504).json({ message: "GitHub timed out. Please retry." });
     next(error);
   }
 }

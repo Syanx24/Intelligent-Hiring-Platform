@@ -40,9 +40,11 @@ export async function getCurrentUser({ signal } = {}) {
 
   try {
     const user = await requestJson("/api/auth/me", { signal }, "Session verification failed");
+    if (getStoredToken() !== token) return null;
     setStoredAuth(token, user);
     return user;
   } catch (error) {
+    if (getStoredToken() !== token || error.name === "AbortError") return null;
     if (error.status === 401 || error.status === 403) {
       clearStoredAuth();
       return null;

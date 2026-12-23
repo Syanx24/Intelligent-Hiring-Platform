@@ -11,6 +11,34 @@ const getApiBaseUrl = () => {
 
 const API_BASE_URL = getApiBaseUrl();
 
+// Only send the bearer token to our own resume routes. External links stay ordinary links.
+export function openResume(event) {
+  const path = event.currentTarget.getAttribute("href");
+  if (!/^\/api\/resumes\/(?:(?:user|application)\/)?[a-f0-9]{24}$/i.test(path)) return;
+  event.preventDefault();
+  const tab = window.open("about:blank", "_blank");
+  if (tab) tab.opener = null;
+  fetch(API_BASE_URL + path, {
+    headers: { Authorization: "Bearer " + getStoredToken() },
+    redirect: "error",
+  }).then(async (response) => {
+    if (!response.ok || !response.headers.get("content-type")?.startsWith("application/pdf")) {
+      throw new Error("The resume is unavailable. Check your session and try again.");
+    }
+    const url = URL.createObjectURL(await response.blob());
+    (tab || window).location.replace(url);
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+  }).catch((error) => {
+    tab?.close();
+    window.alert(error.message);
+  });
+}
+
+export function safeLink(value) {
+  return typeof value === "string" && (/^https?:\/\//i.test(value) ||
+    /^\/api\/resumes\/(?:(?:user|application)\/)?[a-f0-9]{24}$/i.test(value)) ? value : undefined;
+}
+
 export function getStoredToken() {
   try {
     return localStorage.getItem("token") || "";

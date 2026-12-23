@@ -1,10 +1,14 @@
 import mongoose from "mongoose";
+import { releaseResume } from "../config/resumes.js";
 import Application from "../models/Application.js";
 import JobDetail from "../models/JobDetail.js";
 
 export async function listJobs(req, res, next) {
   try {
     const { search, category, workplace } = req.query;
+    if ([category, workplace, search].some((v) => v !== undefined && (typeof v !== "string" || v.length > 200))) {
+      return res.status(400).json({ message: "Invalid job search filters." });
+    }
     const filter = { status: { $ne: "Closed" } };
 
     if (category && category !== "All roles") filter.category = category;
@@ -23,7 +27,7 @@ export async function listJobs(req, res, next) {
       ];
     }
 
-const jobs = await JobDetail.find(filter)
+    const jobs = await JobDetail.find(filter)
       .populate("companyUser", "companyWebsite")
       .sort({ featured: -1, createdAt: -1 });
     res.json(jobs);
@@ -38,7 +42,7 @@ export async function getJob(req, res, next) {
       return res.status(400).json({ message: "Invalid job ID." });
     }
 
-const job = await JobDetail.findById(req.params.id).populate("companyUser", "companyWebsite");
+    const job = await JobDetail.findById(req.params.id).populate("companyUser", "companyWebsite");
     if (!job) return res.status(404).json({ message: "Job not found." });
     res.json(job);
   } catch (error) {
@@ -48,19 +52,14 @@ const job = await JobDetail.findById(req.params.id).populate("companyUser", "com
 
 export async function getMyCompanyJobs(req, res, next) {
   try {
-const jobs = await JobDetail.find({ companyUser: req.user._id }).sort({ createdAt: -1 });
+    const jobs = await JobDetail.find({ companyUser: req.user._id }).sort({ createdAt: -1 });
 
-    // Attach application counts for each job
-    const jobsWithCounts = await Promise.all(
-      jobs.map(async (job) => {
-        const applicantCount = await Application.countDocuments({ job: job._id });
-        const jobObj = job.toObject();
-        jobObj.applicantCount = applicantCount;
-        return jobObj;
-      }),
-    );
-
-    res.json(jobsWithCounts);
+    const counts = await Application.aggregate([
+      { $match: { job: { $in: jobs.map((job) => job._id) } } },
+      { $group: { _id: "$job", total: { $sum: 1 } } },
+    ]);
+    const totals = new Map(counts.map((entry) => [String(entry._id), entry.total]));
+    res.json(jobs.map((job) => ({ ...job.toObject(), applicantCount: totals.get(job.id) || 0 })));
   } catch (error) {
     next(error);
   }
@@ -88,9 +87,6 @@ export async function createJob(req, res, next) {
 
     const {
       title,
-      company,
-      companyInitials,
-      companyColor,
       location,
       workplace = "Remote",
       type = "Full-time",
@@ -107,11 +103,11 @@ export async function createJob(req, res, next) {
       });
     }
 
-    const companyName = company || req.user.companyName || req.user.name || "Engineering Team";
-    const initials = companyInitials || req.user.companyInitials || companyName.slice(0, 4).toUpperCase();
-    const color = companyColor || req.user.companyColor || "#059669";
+    const companyName = req.user.companyName || req.user.name || "Engineering Team";
+    const initials = req.user.companyInitials || companyName.slice(0, 4).toUpperCase();
+    const color = req.user.companyColor || "#059669";
     const loc = location || req.user.companyLocation || "Remote";
-    const avatar = req.body.companyAvatarUrl || req.user.avatarUrl || "";
+    const avatar = req.user.avatarUrl || "";
 
     const job = await JobDetail.create({
       title: title.trim(),
@@ -146,22 +142,22 @@ export async function updateJob(req, res, next) {
       return res.status(400).json({ message: "Invalid job ID." });
     }
 
-const job = await JobDetail.findById(req.params.id);
+    const job = await JobDetail.findById(req.params.id);
     if (!job) {
       return res.status(404).json({ message: "Job not found." });
     }
 
     // Ownership check
-    if (job.companyUser && job.companyUser.toString() !== req.user._id.toString()) {
+    if (job.companyUser?.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: "You are not authorized to edit this job listing." });
     }
 
     const body = req.body ?? {};
     if (body.title !== undefined) job.title = String(body.title).trim();
-    if (body.company !== undefined) job.company = String(body.company).trim();
-    if (body.companyInitials !== undefined) job.companyInitials = String(body.companyInitials).trim();
-    if (body.companyColor !== undefined) job.companyColor = String(body.companyColor).trim();
-    if (body.companyAvatarUrl !== undefined) job.companyAvatarUrl = String(body.companyAvatarUrl).trim();
+    job.company = req.user.companyName || job.company;
+    job.companyInitials = req.user.companyInitials || job.companyInitials;
+    job.companyColor = req.user.companyColor || job.companyColor;
+    job.companyAvatarUrl = req.user.avatarUrl || "";
     if (body.location !== undefined) job.location = String(body.location).trim();
     if (body.workplace !== undefined) job.workplace = body.workplace;
     if (body.type !== undefined) job.type = body.type;
@@ -195,19 +191,21 @@ export async function deleteJob(req, res, next) {
       return res.status(400).json({ message: "Invalid job ID." });
     }
 
-const job = await JobDetail.findById(req.params.id);
+    const job = await JobDetail.findById(req.params.id);
     if (!job) {
       return res.status(404).json({ message: "Job not found." });
     }
 
     // Ownership check
-    if (job.companyUser && job.companyUser.toString() !== req.user._id.toString()) {
+    if (job.companyUser?.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: "You are not authorized to delete this job listing." });
     }
 
-await JobDetail.findByIdAndDelete(req.params.id);
+    await JobDetail.findByIdAndDelete(req.params.id);
     // Delete associated applications
-    await Application.deleteMany({ job: req.params.id });
+    const resumes = await Application.distinct("resumeUrl", { job: job._id, resumeUrl: /^private:/ });
+    await Application.deleteMany({ job: job._id });
+    for (const url of resumes) await releaseResume(url);
 
     res.json({ message: "Job listing and associated applications deleted successfully." });
   } catch (error) {

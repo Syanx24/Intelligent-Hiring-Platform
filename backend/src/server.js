@@ -1,86 +1,99 @@
-import "dotenv/config";
-import cors from "cors";
 import express from "express";
+import cors from "cors";
 import mongoose from "mongoose";
 import apiRouter from "./routes/index.js";
-import ImprovementPlan from "./features/improvement/schema.js";
+import { clientOrigins, validateRuntime } from "./config/runtime.js";
+import Application from "./models/Application.js";
+import Candidate from "./models/Candidate.js";
+import Recruiter from "./models/Recruiter.js";
 
 const app = express();
-app.set("trust proxy", 1);
-const port = Number(process.env.PORT) || 5000;
+export default app;
 
-const defaultOrigins = [
-  "http://localhost:5173",
-  "http://localhost:3000",
-  "http://127.0.0.1:5173",
-  "http://127.0.0.1:3000",
-];
+// Share one startup attempt across concurrent requests on a cold instance.
+let startup;
+async function connect() {
+  validateRuntime();
+  await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
+  await Promise.all([Application.init(), Candidate.init(), Recruiter.init()]);
+}
 
-const envOrigins = (process.env.CLIENT_URL || "")
-  .split(",")
-  .map((origin) => origin.trim().replace(/\/$/, ""))
-  .filter(Boolean);
+export function initializeApi() {
+  if (!startup) {
+    startup = connect().catch((error) => {
+      startup = undefined;
+      throw error;
+    });
+  }
+  return startup;
+}
 
-const allowedOrigins = Array.from(new Set([...defaultOrigins, ...envOrigins]));
-
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin) return callback(null, true);
-      const cleanOrigin = origin.replace(/\/$/, "");
-      if (
-        allowedOrigins.includes(cleanOrigin) ||
-        cleanOrigin.endsWith(".vercel.app")
-      ) {
-        callback(null, true);
-      } else {
-        callback(new Error("Not allowed by CORS"));
-      }
-    },
-    credentials: true,
-  }),
-);
-app.use(express.json({ limit: "5mb" }));
-app.use("/api", apiRouter);
-
-app.use((error, _req, res, _next) => {
-  console.error(error);
-  res.status(500).json({ message: "An unexpected server error occurred." });
+app.disable("x-powered-by");
+if (process.env.TRUST_PROXY_HOPS) {
+  app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS));
+}
+app.use((_req, res, next) => {
+  res.set("X-Content-Type-Options", "nosniff");
+  res.set("Referrer-Policy", "no-referrer");
+  res.set("Cache-Control", "no-store");
+  next();
+});
+app.use(cors({
+  origin(origin, done) {
+    if (!origin || clientOrigins.has(origin)) return done(null, true);
+    done(Object.assign(new Error("Origin denied"), { status: 403 }));
+  },
+}));
+app.use("/api", async (_req, res, next) => {
+  try {
+    await initializeApi();
+  } catch (error) {
+    console.error("API initialization failed:", error.name);
+    return res.status(503).json({ ready: false });
+  }
+  next();
+});
+app.get("/api/ready", (_req, res) => {
+  const ready = mongoose.connection.readyState === 1;
+  res.status(ready ? 200 : 503).json({ ready });
 });
 
-if (!process.env.MONGODB_URI) {
-  console.error("MONGODB_URI is required. Copy .env.example to .env and configure it.");
-  process.exit(1);
-}
-
-try {
-  await mongoose.connect(process.env.MONGODB_URI);
-  // Remove the old unique number index from before idea numbers became display-only.
-  await ImprovementPlan.syncIndexes();
-  const server = app.listen(port, () => {
-    console.log(`Hiring API listening on http://localhost:${port}`);
-  });
-
-  server.on("error", (err) => {
-    if (err.code === "EADDRINUSE") {
-      console.error(`Port ${port} is already in use. Please terminate existing node processes or check for another running instance.`);
-    } else {
-      console.error("Server error:", err);
+// Limit expensive operations before parsing uploads. Multi-instance deployments
+// should also enforce shared limits at the reverse proxy.
+function rateLimit(max, windowMs = 60000) {
+  const clients = new Map();
+  const cleanup = setInterval(() => {
+    for (const [ip, entry] of clients) if (entry.until <= Date.now()) clients.delete(ip);
+  }, windowMs);
+  cleanup.unref();
+  return (req, res, next) => {
+    const now = Date.now();
+    let entry = clients.get(req.ip);
+    if (!entry || entry.until <= now) {
+      entry = { count: 0, until: now + windowMs };
+      clients.set(req.ip, entry);
     }
-    process.exit(1);
-  });
-
-  const gracefulShutdown = () => {
-    server.close(() => {
-      mongoose.connection.close(false).finally(() => {
-        process.exit(0);
-      });
-    });
+    if (++entry.count <= max) return next();
+    res.set("Retry-After", String(Math.ceil((entry.until - now) / 1000)));
+    return res.status(429).json({ message: "Too many requests. Please try again later." });
   };
-
-  process.on("SIGINT", gracefulShutdown);
-  process.on("SIGTERM", gracefulShutdown);
-} catch (error) {
-  console.error("Could not connect to MongoDB:", error.message);
-  process.exit(1);
 }
+app.use("/api", rateLimit(300));
+app.post(["/api/auth/login", "/api/auth/register", "/api/about/images/admin/verify"], rateLimit(20));
+app.post("/api/improvement-plans", rateLimit(10));
+app.post(["/api/applications", "/api/about/images", "/api/auth/upload-avatar",
+  "/api/auth/upload-resume"], rateLimit(20), express.json({ limit: "5mb" }));
+app.get("/api/github-summary", rateLimit(20));
+app.use("/api", express.json({ limit: "100kb" }), apiRouter);
+app.use((_req, res) => res.status(404).json({ message: "Route not found." }));
+app.use((error, _req, res, next) => {
+  if (res.headersSent) return next(error);
+  if (error.status === 413) return res.status(413).json({ message: "Request too large." });
+  if (error.status === 403) return res.status(403).json({ message: "Origin not allowed." });
+  if (error.status === 400 || ["ValidationError", "CastError"].includes(error.name)) {
+    return res.status(400).json({ message: "Please check the submitted fields." });
+  }
+  if (error.code === 11000) return res.status(409).json({ message: "Record already exists." });
+  console.error("API request failed", error.name, error.code);
+  res.status(500).json({ message: "An unexpected server error occurred." });
+});

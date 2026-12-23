@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, Filter, Search } from "lucide-react";
+import { ChevronDown, Filter, Search, X } from "lucide-react";
 
 export function RecruiterSearch({
   value,
@@ -22,9 +22,10 @@ export function RecruiterFilter({ fields, filters, setFilters }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(filters);
   return (
+    <>
     <div className="rw-filter-wrap">
       <button
-        className="rw-button rw-filter-button"
+        className="rw-button rw-filter-button" aria-expanded={open}
         onClick={() => {
           setDraft(filters);
           setOpen(!open);
@@ -70,5 +71,13 @@ export function RecruiterFilter({ fields, filters, setFilters }) {
         </div>
       )}
     </div>
+    {Object.entries(filters).filter(([,value]) => value).map(([field,value]) => (
+      <button key={field} className="stage-reset" type="button"
+        aria-label={`Clear ${field} filter ${value}`}
+        onClick={() => {setFilters({...filters, [field]: ""}); setOpen(false);}}>
+        {value} <X size={14}/>
+      </button>
+    ))}
+    </>
   );
 }

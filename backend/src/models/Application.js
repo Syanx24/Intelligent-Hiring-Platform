@@ -23,4 +23,7 @@ const applicationSchema = new mongoose.Schema(
 
 applicationSchema.index({ job: 1, email: 1 }, { unique: true });
 
+applicationSchema.index({ candidateUser: 1, createdAt: -1 });
+applicationSchema.index({ job: 1, createdAt: -1 });
+
 export default mongoose.models.Application || mongoose.model("Application", applicationSchema);

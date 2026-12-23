@@ -198,7 +198,7 @@ export default function AboutUsPage() {
   };
 
   return (
-    <div className="site-shell min-h-screen w-full overflow-x-hidden bg-[#f7f8f4] text-[#20221e]">
+    <div className="site-shell min-h-screen w-full overflow-x-clip bg-slate-50 text-[#20221e]">
       <Header
         page="info"
         user={user}
@@ -208,7 +208,7 @@ export default function AboutUsPage() {
         onLogout={signOut}
       />
       <main className="section-wrap mx-auto min-h-[65vh] w-[90%] max-w-[1160px] py-12 sm:py-16">
-        <section className="relative mb-8 flex min-h-64 items-end overflow-hidden rounded-3xl bg-gradient-to-br from-[#17264b] via-[#315fce] to-[#5188d9] p-7 text-white shadow-lg sm:p-10">
+        <section className="relative mb-8 flex min-h-64 items-end overflow-hidden rounded-3xl bg-gradient-to-br from-[#101114] via-[#312e81] to-[#4f46e5] p-7 text-white shadow-lg sm:p-10">
           {backgroundImages[0] && (
             <img
               src={backgroundImages[0].secureUrl}

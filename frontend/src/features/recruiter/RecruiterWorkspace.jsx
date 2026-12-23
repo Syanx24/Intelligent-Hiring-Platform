@@ -1,3 +1,4 @@
+import { openResume, safeLink } from "../../service/apiClient.js";
 import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
@@ -26,14 +27,14 @@ import { CiEdit } from "react-icons/ci";
 import { AiTwotoneDelete } from "react-icons/ai";
 import { FaDoorOpen, FaDoorClosed } from "react-icons/fa";
 
-const palette = ["#6f61ee", "#33b69a", "#f2a84a", "#e87587", "#84a8ef"];
+const palette = ["#5145dd", "#665ce4", "#786dee", "#867def", "#978ff4"];
 const statusColors = {
-  Applied: "#6f61ee",
-  "Under review": "#f2a84a",
-  Shortlisted: "#33b69a",
-  Interviewing: "#84a8ef",
-  Accepted: "#33b69a",
-  Rejected: "#e87587",
+  Applied: "#5746d6",
+  "Under review": "#a56108",
+  Shortlisted: "#117659",
+  Interviewing: "#365dbd",
+  Accepted: "#117659",
+  Rejected: "#c93955",
 };
 const val = (n) => Number(n || 0);
 const normalizeCategory = (value) => String(value || "").trim().toLowerCase();
@@ -53,27 +54,13 @@ function StatusPill({ status }) {
   );
 }
 
-function Dashboard({ jobs, apps, onNavigate }) {
-  const counts = [
-    "Applied",
-    "Under review",
-    "Shortlisted",
-    "Interviewing",
-    "Rejected",
-  ].map((name) => ({
-    name,
-    value: apps.filter((a) => a.status === name).length,
+function Dashboard({ jobs, apps, onNavigate, onProfile }) {
+  const stages = ["Applied", "Under review", "Shortlisted", "Interviewing", "Accepted", "Rejected"];
+  const counts = [...new Set([...stages, ...apps.map(a => a.status).filter(Boolean)])].map(name => ({
+    name, value: apps.filter(a => a.status === name).length,
   }));
   const total = apps.length || 1;
-  let cursor = 0;
-  const donut = counts
-    .map((x, i) => {
-      const start = cursor;
-      cursor += (x.value / total) * 100;
-      return `${palette[i]} ${start}% ${cursor}%`;
-    })
-    .join(", ");
-  const skillMap = {};
+  const skillMap = Object.create(null);
   apps.forEach((a) =>
     (a.candidateUser?.skills || []).forEach(
       (s) => (skillMap[s] = (skillMap[s] || 0) + 1),
@@ -83,7 +70,7 @@ function Dashboard({ jobs, apps, onNavigate }) {
     .sort((a, b) => b[1] - a[1])
     .slice(0, 6);
   const maxSkill = Math.max(1, ...skills.map((x) => x[1]));
-  const depts = {};
+  const depts = Object.create(null);
   apps.forEach((a) => {
     const d = a.job?.category || "Other";
     depts[d] = (depts[d] || 0) + 1;
@@ -92,77 +79,46 @@ function Dashboard({ jobs, apps, onNavigate }) {
   const maxDept = Math.max(1, ...departments.map((x) => x[1]));
   return (
     <>
-      <div className="rw-heading">
+      <div className="rw-heading hiring-heading">
+        <div className="workspace-pixels" aria-hidden="true" />
         <div>
-          <div className="rw-eyebrow">RECRUITER OVERVIEW</div>
-          <h1>Good morning, let’s hire well.</h1>
-          <p>Here’s what’s happening across your hiring pipeline.</p>
+          <h1>Hiring overview</h1>
+          <p>{jobs.length ? `${jobs.length} job postings · ${apps.length} applications` : "Create a job posting to start receiving applications."}</p>
         </div>
         <button className="rw-primary" onClick={() => onNavigate("My Jobs")}>
           Manage jobs <ChevronRight size={16} />
         </button>
       </div>
-      <div className="rw-kpis">
+      <nav className="workspace-counts" aria-label="Hiring views">
         {[
-          [
-            "Open roles",
-            jobs.filter((j) => j.status !== "Closed").length,
-            Briefcase,
-          ],
-          ["Applications", apps.length, Users],
-          [
-            "Shortlisted",
-            apps.filter((a) => a.status === "Shortlisted").length,
-            ListChecks,
-          ],
-          [
-            "In review",
-            apps.filter((a) => a.status === "Under review").length,
-            Activity,
-          ],
-        ].map(([l, n, I], i) => (
-          <div className="rw-kpi" key={l}>
-            <span className={`rw-kpi-icon tint-${i}`}>
-              <I size={18} />
-            </span>
-            <span>{l}</span>
-            <b>{n}</b>
-            <small>
-              {i === 0
-                ? "Currently accepting applications"
-                : "Across all open roles"}
-            </small>
-          </div>
+          ["Open roles", jobs.filter(j => j.status === "Active").length, Briefcase, "My Jobs", { status: "Active" }],
+          ["Applications", apps.length, Users, "Applications"],
+          ["Shortlisted", apps.filter(a => a.status === "Shortlisted").length, ListChecks, "Shortlisted"],
+          ["In review", apps.filter(a => a.status === "Under review").length, Activity, "Applications", { status: "Under review" }],
+        ].map(([label,count,Icon,destination,filters]) => (
+          <button key={label} type="button" onClick={() => onNavigate(destination,filters)}>
+            <Icon size={17} /><span>{label}</span><b>{count}</b><ChevronRight size={16} />
+          </button>
         ))}
-      </div>
+      </nav>
       <div className="rw-chart-grid">
         <section className="rw-card rw-pipeline">
           <div className="rw-card-head">
             <div>
               <h2>Application pipeline</h2>
-              <p>Current candidate status breakdown</p>
+              <p>Select a stage to review applications</p>
             </div>
             <span className="rw-soft-label">All time</span>
           </div>
-          <div className="rw-donut-row">
-            <div
-              className="rw-donut"
-              style={{ background: `conic-gradient(${donut})` }}
-            >
-              <div>
-                <b>{apps.length}</b>
-                <small>Applicants</small>
-              </div>
-            </div>
-            <div className="rw-legend">
-              {counts.map((c, i) => (
-                <div key={c.name}>
-                  <i style={{ background: palette[i] }} />
-                  <span>{c.name}</span>
-                  <b>{c.value}</b>
-                </div>
-              ))}
-            </div>
+          <div className="pipeline-stages">
+            {counts.map(({name,value}) => (
+              <button key={name} type="button" onClick={() => onNavigate("Applications",{status:name})}>
+                <span>{name}</span>
+                <span className="stage-track"><i style={{ width: (value/total)*100+"%", background: statusColors[name] || "#6155ee" }} /></span>
+                <b>{value}</b>
+                <ChevronRight size={14}/>
+              </button>
+            ))}
           </div>
         </section>
         <section className="rw-card">
@@ -176,7 +132,7 @@ function Dashboard({ jobs, apps, onNavigate }) {
           <div className="rw-bars">
             {(skills.length ? skills : [["No skill data", 0]]).map(
               ([s, n], i) => (
-                <div className="rw-bar-row" key={s}>
+                <button type="button" className="rw-bar-row" key={s} disabled={!n} onClick={() => onNavigate("Applications",{ skill:s })}>
                   <span>{s}</span>
                   <div>
                     <i
@@ -187,7 +143,7 @@ function Dashboard({ jobs, apps, onNavigate }) {
                     />
                   </div>
                   <b>{n}</b>
-                </div>
+                </button>
               ),
             )}
           </div>
@@ -203,7 +159,7 @@ function Dashboard({ jobs, apps, onNavigate }) {
           <div className="rw-bars">
             {(departments.length ? departments : [["No applications", 0]]).map(
               ([s, n], i) => (
-                <div className="rw-bar-row" key={s}>
+                <button type="button" className="rw-bar-row" key={s} disabled={!n} onClick={() => onNavigate("Applications",{ department:s })}>
                   <span>{s}</span>
                   <div>
                     <i
@@ -214,7 +170,7 @@ function Dashboard({ jobs, apps, onNavigate }) {
                     />
                   </div>
                   <b>{n}</b>
-                </div>
+                </button>
               ),
             )}
           </div>
@@ -223,7 +179,7 @@ function Dashboard({ jobs, apps, onNavigate }) {
           <div className="rw-card-head">
             <div>
               <h2>Recent applications</h2>
-              <p>Latest candidates in your pipeline</p>
+              <p>Select an applicant to view their profile</p>
             </div>
             <button
               className="rw-text-button"
@@ -233,7 +189,7 @@ function Dashboard({ jobs, apps, onNavigate }) {
             </button>
           </div>
           {apps.slice(0, 4).map((a) => (
-            <div className="rw-mini-app" key={a._id}>
+            <button type="button" className="rw-mini-app" key={a._id} onClick={() => onProfile(a)}>
               <span className="rw-avatar rw-avatar-image">
                 {a.candidateUser?.avatarUrl ? <img src={a.candidateUser.avatarUrl} alt="" /> : (a.name || "?")
                   .split(" ")
@@ -249,7 +205,7 @@ function Dashboard({ jobs, apps, onNavigate }) {
                 </small>
               </div>
               <StatusPill status={a.status} />
-            </div>
+            </button>
           ))}
           {!apps.length && (
             <p className="rw-empty">New applications will appear here.</p>
@@ -287,16 +243,21 @@ export default function RecruiterWorkspace({
   const [appliedCompare, setAppliedCompare] = useState(false);
   const [actionNotice, setActionNotice] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
-  const reload = () => {
-    setLoading(true);
-    getCompanyApplications()
-      .then(setApps)
-      .catch((e) => setError(e.message || "Could not load applications."))
-      .finally(() => setLoading(false));
-  };
+  const [refresh, setRefresh] = useState(0);
+  const reload = () => setRefresh((current) => current + 1);
   useEffect(() => {
-    reload();
-  }, []);
+    const controller = new AbortController();
+    setLoading(true);
+    getCompanyApplications({ signal: controller.signal })
+      .then(setApps)
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message || "Could not load applications.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [jobs, refresh]);
   const filteredApps = useMemo(
     () =>
       apps
@@ -313,7 +274,7 @@ export default function RecruiterWorkspace({
             )
           )
             return false;
-          if (filters.department && a.job?.category !== filters.department)
+          if (filters.department && (a.job?.category || "Other") !== filters.department)
             return false;
           if (
             filters.experience &&
@@ -403,7 +364,7 @@ export default function RecruiterWorkspace({
     }
   };
   const departments = [
-    ...new Set(apps.map((a) => a.job?.category).filter(Boolean)),
+    ...new Set(apps.map((a) => a.job?.category || "Other")),
   ];
   const jobCategories = [
     ...new Map(
@@ -417,10 +378,10 @@ export default function RecruiterWorkspace({
     ...new Set(apps.flatMap((a) => a.candidateUser?.skills || [])),
   ];
   const listSection = section === "Applications" || section === "Shortlisted";
-  const navigateSection = (nextSection) => {
+  const navigateSection = (nextSection, nextFilters = {}) => {
     setSection(nextSection);
     setQuery("");
-    setFilters({});
+    setFilters(nextFilters);
   };
   const visibleApps =
     section === "Shortlisted"
@@ -458,7 +419,7 @@ export default function RecruiterWorkspace({
             </div>
           )}
           {section === "Dashboard" && (
-            <Dashboard jobs={jobs} apps={apps} onNavigate={navigateSection} />
+            <Dashboard jobs={jobs} apps={apps} onProfile={setProfile} onNavigate={navigateSection} />
           )}
           {section === "My Jobs" && (
             <>
@@ -552,9 +513,9 @@ export default function RecruiterWorkspace({
                           <b>{j.title}</b>
                           <small>{j.location}</small>
                         </td>
-                        <td>{j.category}</td>
-                        <td>{j.workplace}</td>
-                        <td>
+                        <td data-label="Category">{j.category}</td>
+                        <td data-label="Workplace">{j.workplace}</td>
+                        <td data-label="Applicants">
                           <span className="rw-count">
                             {j.applicantCount || 0}
                           </span>
@@ -618,8 +579,8 @@ export default function RecruiterWorkspace({
                   <h1>{section}</h1>
                   <p>
                     {section === "Shortlisted"
-                      ? "Your strongest candidates, ready for the next step."
-                      : "Review candidate applications and move great people forward."}
+                      ? "Review applicants you’ve shortlisted."
+                      : "Open a profile to review their work or update their status."}
                   </p>
                 </div>
                 <button className="rw-button" onClick={reload}>
@@ -660,7 +621,7 @@ export default function RecruiterWorkspace({
                   <option value="name">Name A–Z</option>
                 </select>
                 <span className="rw-results">
-                  {visibleApps.length} candidates
+                  {visibleApps.length} {visibleApps.length === 1 ? "candidate" : "candidates"}
                 </span>
               </div>
               <div className="rw-card rw-table-card">
@@ -695,8 +656,8 @@ export default function RecruiterWorkspace({
                               </span>
                             </div>
                           </td>
-                          <td>{a.job?.title || "—"}</td>
-                          <td>
+                          <td data-label="Role">{a.job?.title || "—"}</td>
+                          <td data-label="Skills">
                             <div className="rw-tags">
                               {(c.skills || []).slice(0, 2).map((s) => (
                                 <i key={s}>{s}</i>
@@ -704,7 +665,7 @@ export default function RecruiterWorkspace({
                               {!c.skills?.length && "—"}
                             </div>
                           </td>
-                          <td>{val(c.experienceYears)} yrs</td>
+                          <td data-label="Experience">{val(c.experienceYears)} yrs</td>
                           <td>
                             <StatusPill status={a.status} />
                           </td>
@@ -763,7 +724,7 @@ export default function RecruiterWorkspace({
           onMouseDown={(e) => e.target === e.currentTarget && setProfile(null)}
         >
           <section className="rw-profile-modal">
-            <button className="rw-modal-close" onClick={() => setProfile(null)}>
+            <button className="rw-modal-close" aria-label="Close dialog" onClick={() => setProfile(null)}>
               <X size={18} />
             </button>
             <div className="rw-profile-top">
@@ -848,7 +809,7 @@ export default function RecruiterWorkspace({
                 ["Portfolio", profile.candidateUser?.portfolioUrl],
                 ["CV", profile.resumeUrl || profile.candidateUser?.resumeUrl],
               ].map(([label, url]) => (
-                <a key={label} className={`rw-profile-link-card${url ? "" : " is-unavailable"}`} href={url || undefined} target={url ? "_blank" : undefined} rel={url ? "noreferrer" : undefined} aria-disabled={!url}>
+                <a key={label} className={`rw-profile-link-card${url ? "" : " is-unavailable"}`} href={safeLink(url)} onClick={label === "CV" ? openResume : undefined} target={url ? "_blank" : undefined} rel={url ? "noreferrer" : undefined} aria-disabled={!url}>
                   <b>{label}</b><span>{url ? (label === "CV" ? "Open CV" : "View profile") : "Not provided"}</span>
                 </a>
               ))}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { clearStoredAuth, getStoredUser, setStoredAuth } from "../service/apiClient.js";
+import { clearStoredAuth, getStoredUser } from "../service/apiClient.js";
 import { getCurrentUser } from "../service/authAPI.js";
 import Header from "../components/Header.jsx";
 import Footer from "../components/Footer.jsx";
@@ -16,13 +16,6 @@ export default function ProtectView({ role, children }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const oauthToken = params.get("oauth_token");
-    if (oauthToken) {
-      setStoredAuth(oauthToken, null);
-      window.history.replaceState({}, document.title, window.location.pathname);
-    }
-
     getCurrentUser()
       .then(setUser)
       .finally(() => setLoading(false));

@@ -1,3 +1,4 @@
+import { openResume, safeLink } from "../../service/apiClient.js";
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
@@ -431,7 +432,7 @@ export function JobApplicantsModal({
                     <div className="flex items-center gap-2">
                       {github && (
                         <a
-                          href={github}
+                          href={safeLink(github)}
                           target="_blank"
                           rel="noreferrer"
                           className="btn-applicant-link"
@@ -445,7 +446,7 @@ export function JobApplicantsModal({
 
                       {resume && (
                         <a
-                          href={resume}
+                          href={safeLink(resume)} onClick={openResume}
                           target="_blank"
                           rel="noreferrer"
                           className="btn-applicant-link"
@@ -895,7 +896,6 @@ export function CompanyProfileModal({
         companyDescription,
         companyLocation,
         companySize,
-        avatarUrl,
       });
 
       setSuccess("Company profile updated successfully!");

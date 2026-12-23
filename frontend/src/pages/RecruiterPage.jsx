@@ -86,7 +86,7 @@ export default function RecruiterPage() {
     (total, job) => total + (job.applicantCount || 0),
     0,
   );
-  const profileComplete = getRecruiterProfileCompleteness(user).isComplete;
+  const profileComplete = getRecruiterProfileCompleteness(user ?? {}).isComplete;
   const openJobForm = (job = null) => {
     if (!job && !profileComplete) {
       setJobPostNotice("Complete your recruiter profile before posting a job. Open Profile in the header to finish the missing details.");
@@ -126,7 +126,7 @@ export default function RecruiterPage() {
         jobs={jobs}
         loadingJobs={loadingJobs}
         onRefreshJobs={loadJobs}
-        onJobUpdated={(updatedJob) => setJobs((current) => current.map((job) => job._id === updatedJob._id ? updatedJob : job))}
+        onJobUpdated={(updatedJob) => setJobs((current) => current.map((job) => job._id === updatedJob._id ? { ...job, ...updatedJob } : job))}
         postJobNotice={jobPostNotice}
         onDismissPostJobNotice={() => setJobPostNotice("")}
         user={user}

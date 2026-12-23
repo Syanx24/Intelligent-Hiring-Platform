@@ -2,9 +2,10 @@ import mongoose from "mongoose";
 import Application from "../models/Application.js";
 import Candidate from "../models/Candidate.js";
 import JobDetail from "../models/JobDetail.js";
-import { isCloudinaryConfigured, uploadCloudinaryPdf } from "../config/cloudinary.js";
+import { storeResume, sendResume, releaseResume, visibleApplications } from "../config/resumes.js";
 
 export async function createApplication(req, res, next) {
+  let uploaded;
   try {
     if (req.user && req.user.role !== "candidate") {
       return res.status(403).json({ message: "Only candidates can submit job applications." });
@@ -12,14 +13,17 @@ export async function createApplication(req, res, next) {
 
     const { jobId, name, email, githubUrl, resumeUrl, message } = req.body ?? {};
 
-    if (!mongoose.isValidObjectId(jobId)) {
+    if (typeof jobId !== "string" || !mongoose.isValidObjectId(jobId)) {
       return res.status(400).json({ message: "A valid job ID is required." });
     }
 
     const applicantName = (name || req.user?.name || "").trim();
     const applicantEmail = (req.user?.email || email || "").trim().toLowerCase();
     const applicantGithub = (githubUrl || req.user?.githubUrl || "").trim();
-    let applicantResume = (resumeUrl || req.user?.resumeUrl || "").trim();
+    let applicantResume = (resumeUrl || "").trim();
+    if (applicantName.length > 100 || applicantEmail.length > 254) {
+      return res.status(400).json({ message: "Invalid applicant details." });
+    }
 
     if (
       !applicantName ||
@@ -34,6 +38,10 @@ export async function createApplication(req, res, next) {
       return res.status(404).json({ message: "This job is no longer available." });
     }
 
+    if (job.status !== "Active") {
+      return res.status(409).json({ message: "This job is closed to applications." });
+    }
+
     const priorApplicationQuery = req.user
       ? { job: jobId, $or: [{ candidateUser: req.user._id }, { email: req.user.email }] }
       : { job: jobId, email: applicantEmail };
@@ -41,32 +49,21 @@ export async function createApplication(req, res, next) {
       return res.status(409).json({ message: "You have already applied to this role." });
     }
 
-    let resumeFileName = "";
-    let cloudResumeUrl = "";
-    const resumeIsBase64 =
-      applicantResume.startsWith("data:application/pdf;base64,") ||
-      applicantResume.startsWith("data:application/octet-stream;base64,");
-    if (resumeIsBase64) {
-      const base64Data = applicantResume.replace(/^data:[^;]+;base64,/, "");
-      const resumeBuffer = Buffer.from(base64Data, "base64");
-      if (resumeBuffer.length > 2 * 1024 * 1024) {
-        return res.status(400).json({ message: "Resume files cannot exceed 2MB." });
+    let legacyData;
+    if (applicantResume.startsWith("data:")) {
+      uploaded = await storeResume(applicantResume, res);
+      if (!uploaded) return;
+      applicantResume = uploaded.resumeUrl;
+    } else if (!applicantResume || applicantResume.startsWith("/api/")) {
+      if (applicantResume && (!req.user || applicantResume !== req.user.toSafeJSON().resumeUrl)) {
+        return res.status(400).json({ message: "Invalid resume reference." });
       }
-      if (!isCloudinaryConfigured()) {
-        return res.status(503).json({ message: "Resume uploads are not configured. Add Cloudinary credentials to the API environment." });
+      applicantResume = req.user?.resumeUrl || "";
+      if (applicantResume.startsWith("/api/")) {
+        const owner = await Candidate.findById(req.user._id).select("+resumeData");
+        legacyData = owner?.resumeData;
+        if (!legacyData) return res.status(400).json({ message: "Please upload your resume again." });
       }
-      resumeFileName = `${applicantName.replace(/[^a-zA-Z0-9_-]/g, "_")}_CV.pdf`;
-      try {
-        const uploaded = await uploadCloudinaryPdf(resumeBuffer, {
-          folder: "intelligent-hiring/resumes/applications",
-          publicId: `${jobId}-${Date.now()}-${Math.random().toString(36).slice(2)}.pdf`,
-        });
-        cloudResumeUrl = uploaded.secure_url;
-      } catch (error) {
-        console.error("Cloudinary application resume upload failed:", error.message);
-        return res.status(502).json({ message: "Could not upload resume to Cloudinary. Check the Cloudinary configuration." });
-      }
-      applicantResume = "";
     }
 
     const applicationData = {
@@ -74,8 +71,9 @@ export async function createApplication(req, res, next) {
       name: applicantName,
       email: applicantEmail,
       githubUrl: applicantGithub,
-      resumeUrl: cloudResumeUrl || applicantResume,
-      ...(cloudResumeUrl ? { resumeFileName } : {}),
+      resumeUrl: applicantResume,
+      resumeData: legacyData,
+      resumeFileSize: uploaded?.resumeFileSize || legacyData?.length || 0,
       message: (message ?? "").trim(),
       status: "Applied",
     };
@@ -85,11 +83,18 @@ export async function createApplication(req, res, next) {
     }
 
     const application = await Application.create(applicationData);
+    // Recheck after the upload and insert so a concurrent close/delete cannot leave a late application.
+    if (!await JobDetail.exists({ _id: jobId, status: "Active" })) {
+      await application.deleteOne();
+      await releaseResume(uploaded?.resumeUrl);
+      return res.status(409).json({ message: "This job is no longer available." });
+    }
     res.status(201).json({
       message: "Your application has been submitted successfully.",
       applicationId: application.id,
     });
   } catch (error) {
+    await releaseResume(uploaded?.resumeUrl);
     if (error.code === 11000) {
       return res.status(409).json({
         message: "You have already applied to this role.",
@@ -101,14 +106,8 @@ export async function createApplication(req, res, next) {
 
 export async function getMyApplications(req, res, next) {
   try {
-    const query = {
-      $or: [
-        { candidateUser: req.user._id },
-        { email: req.user.email },
-      ],
-    };
-
-    const applications = await Application.find(query)
+    // Email alone cannot prove ownership of an anonymous submission.
+    const applications = await Application.find({ candidateUser: req.user._id })
       .populate({
         path: "job",
         select: "title company companyColor companyInitials location workplace salary type category createdAt companyUser",
@@ -116,7 +115,7 @@ export async function getMyApplications(req, res, next) {
       })
       .sort({ createdAt: -1 });
 
-    res.json(applications);
+    res.json(visibleApplications(applications));
   } catch (error) {
     next(error);
   }
@@ -135,14 +134,14 @@ export async function getJobApplicants(req, res, next) {
     }
 
     // Ownership check
-    if (job.companyUser && job.companyUser.toString() !== req.user._id.toString()) {
+    if (job.companyUser?.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: "You are not authorized to view applicants for this role." });
     }
 
     const applicantRecords = await Application.find({ job: jobId })
       .populate("candidateUser", "name avatarUrl headline githubUrl portfolioUrl skills bio experienceYears")
       .sort({ createdAt: -1 });
-    const applicants = applicantRecords.map((application) => application.toObject());
+    const applicants = visibleApplications(applicantRecords);
 
     res.json({
       jobTitle: job.title,
@@ -160,9 +159,9 @@ export async function getCompanyApplications(req, res, next) {
     const jobs = await JobDetail.find({ companyUser: req.user._id }).select("_id title category");
     const applicationRecords = await Application.find({ job: { $in: jobs.map((job) => job._id) } })
       .populate("job", "title company location workplace category type")
-      .populate("candidateUser", "name avatarUrl headline githubUrl portfolioUrl resumeUrl skills bio experienceYears location")
+      .populate("candidateUser", "name avatarUrl headline githubUrl portfolioUrl skills bio experienceYears location")
       .sort({ createdAt: -1 });
-    const applications = applicationRecords.map((application) => application.toObject());
+    const applications = visibleApplications(applicationRecords);
     res.json(applications);
   } catch (error) {
     next(error);
@@ -181,25 +180,16 @@ export async function streamApplicationResume(req, res, next) {
     );
     if (!application) return res.status(404).json({ message: "Application not found." });
 
-    if (application.resumeUrl?.includes("res.cloudinary.com/")) return res.redirect(application.resumeUrl);
-
-    let data = application.resumeData;
-    let fileName = application.resumeFileName;
-    let fileSize = application.resumeFileSize;
-    if (!data && application.candidateUser) {
-      const candidate = await Candidate.findById(application.candidateUser).select(
-        "+resumeData +resumeFileName +resumeFileSize +resumeContentType",
-      );
-      data = candidate?.resumeData;
-      fileName = candidate?.resumeFileName;
-      fileSize = candidate?.resumeFileSize;
+    const allowed = req.user.role === "candidate"
+      ? application.candidateUser?.equals(req.user._id)
+      : await JobDetail.exists({ _id: application.job, companyUser: req.user._id });
+    if (!allowed) return res.status(403).json({ message: "Access denied." });
+    if (!application.resumeData && application.candidateUser &&
+        application.resumeUrl === "/api/resumes/user/" + application.candidateUser) {
+      const legacy = await Candidate.findById(application.candidateUser).select("+resumeData");
+      application.resumeData = legacy?.resumeData;
     }
-    if (!data) return res.status(404).json({ message: "No PDF resume found for this applicant." });
-
-    res.setHeader("Content-Type", "application/pdf");
-    res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(fileName || "resume.pdf")}"`);
-    res.setHeader("Content-Length", fileSize || data.length);
-    return res.send(data);
+    return await sendResume(application, res);
   } catch (error) {
     return next(error);
   }
@@ -228,8 +218,7 @@ export async function updateApplicationStatus(req, res, next) {
 
     // Verify company ownership of the job
     if (
-      application.job?.companyUser &&
-      application.job.companyUser.toString() !== req.user._id.toString()
+      application.job?.companyUser?.toString() !== req.user._id.toString()
     ) {
       return res.status(403).json({ message: "You are not authorized to update this applicant's status." });
     }
@@ -239,7 +228,7 @@ export async function updateApplicationStatus(req, res, next) {
 
     res.json({
       message: `Applicant status updated to ${status}.`,
-      application,
+      application: visibleApplications([application])[0],
     });
   } catch (error) {
     next(error);
