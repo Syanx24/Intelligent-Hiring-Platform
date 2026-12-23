@@ -52,10 +52,11 @@ export default function Header({
             <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">Recruiter workspace</span>
           ) : (
             <>
-              <Link to="/#catalog" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">Explore roles</Link>
+              {page === "home" && <a href="/#scanner" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600">Profile demo</a>}
+              <a href="/#catalog" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">Open roles</a>
               {page === "home" && <>
-                <Link to="/#comparison" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">Why HireMe</Link>
-                <Link to="/#roadmap" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">Roadmap</Link>
+                <a href="/#comparison" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">Why HireMe</a>
+                <a href="/#roadmap" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">Roadmap</a>
               </>}
               <Link to="/about" className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">About us</Link>
             </>
@@ -85,8 +86,8 @@ export default function Header({
             </>
           ) : onOpenAuth ? (
             <>
-              <button type="button" onClick={() => onOpenAuth("company")} className="hidden rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 sm:inline-flex">For recruiters</button>
-              <button type="button" onClick={() => onOpenAuth("candidate")} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700">
+              <button type="button" onClick={() => onOpenAuth("company")} className="hidden rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 sm:inline-flex">Recruiter sign in</button>
+              <button type="button" onClick={() => onOpenAuth("candidate")} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">
                 Sign in <ArrowRight size={15} />
               </button>
             </>
@@ -115,10 +116,11 @@ export default function Header({
                   </button>
                 )) : (
                   <>
-                    <Link to="/#catalog" onClick={() => setMobileMenuOpen(false)} className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Explore roles</Link>
+                    {page === "home" && <a href="/#scanner" onClick={() => setMobileMenuOpen(false)} className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Profile demo</a>}
+                    <a href="/#catalog" onClick={() => setMobileMenuOpen(false)} className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Explore roles</a>
                     {page === "home" && <>
-                      <Link to="/#comparison" onClick={() => setMobileMenuOpen(false)} className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Why HireMe</Link>
-                      <Link to="/#roadmap" onClick={() => setMobileMenuOpen(false)} className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Roadmap</Link>
+                      <a href="/#comparison" onClick={() => setMobileMenuOpen(false)} className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Why HireMe</a>
+                      <a href="/#roadmap" onClick={() => setMobileMenuOpen(false)} className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Roadmap</a>
                     </>}
                     <Link to="/about" onClick={() => setMobileMenuOpen(false)} className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">About us</Link>
                     {!user && onOpenAuth && <button type="button" onClick={() => { onOpenAuth("company"); setMobileMenuOpen(false); }} className="rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-50">For recruiters</button>}

@@ -24,6 +24,8 @@ import {
   Github,
   Globe,
   Layers,
+  LayoutGrid,
+  List,
   Lock,
   Mail,
   MapPin,
@@ -140,6 +142,12 @@ const WORKPLACES = ["All", "Remote", "Hybrid", "On-site"];
 
 const PIPELINE_STEPS = ["Applied", "Under Review", "Interviewing", "Offer / Decision"];
 
+function matchesStage(status, stage) {
+  if (stage === 2) return ["Under review", "Reviewing", "Shortlisted", "Selected for test", "Selected for tests"].includes(status);
+  if (stage === 3) return ["Interviewing", "Interview", "Accepted", "Hired"].includes(status);
+  return true;
+}
+
 export default function CandidatePage({
   user,
   onUserUpdate,
@@ -166,6 +174,8 @@ export default function CandidatePage({
   };
 
   // Dashboard Active Tab
+  const [compact, setCompact] = useState(false);
+  const [applicationStage, setApplicationStage] = useState(1);
   const [activeTab, setActiveTab] = useState("jobs"); // "jobs" | "applications" | "profile"
   const [showCompletionDetails, setShowCompletionDetails] = useState(false);
 
@@ -279,7 +289,7 @@ export default function CandidatePage({
           headline: authHeadline,
           githubUrl: authGithubUrl,
         });
-        onUserUpdate(res.user, `Account registered! Welcome to Northstar, ${res.user.name}.`);
+        onUserUpdate(res.user, `Account registered! Welcome to HireMe, ${res.user.name}.`);
       }
     } catch (err) {
       const errList = Array.isArray(err.errors) ? err.errors : [];
@@ -532,8 +542,8 @@ export default function CandidatePage({
         skills: skillsList,
       });
 
-      onUserUpdate(updated, "Profile dossier saved.");
-      setProfileSuccess("Your technical dossier has been updated.");
+      onUserUpdate(updated, "Profile saved.");
+      setProfileSuccess("Your profile has been updated.");
       setTimeout(() => setProfileSuccess(""), 4000);
     } catch (err) {
       setProfileError(err.message || "Failed to save profile changes.");
@@ -587,21 +597,23 @@ export default function CandidatePage({
     return { score, items };
   }, [user]);
 
-  // Statistics
-  const stats = useMemo(() => {
-    const total = applications.length;
-    const inReview = applications.filter(
-      (a) => ["Under review", "Reviewing", "Shortlisted", "Selected for test", "Selected for tests"].includes(a.status),
-    ).length;
-    const interviewing = applications.filter(
-      (a) => a.status === "Interviewing" || a.status === "Interview",
-    ).length;
-    const accepted = applications.filter(
-      (a) => a.status === "Accepted" || a.status === "Hired",
-    ).length;
+  const stats = useMemo(() => ({
+    inReview: applications.filter(a => matchesStage(a.status, 2)).length,
+    advanced: applications.filter(a => matchesStage(a.status, 3)).length,
+  }), [applications]);
 
-    return { total, inReview, interviewing, accepted };
-  }, [applications]);
+  const groups = [
+    { label: "Open roles", count: jobs.length, icon: Briefcase },
+    { label: "Applications", count: applications.length, icon: FileText },
+    { label: "In review", count: stats.inReview, icon: Eye },
+    { label: "Interviews & offers", count: stats.advanced, icon: Users },
+  ];
+  const stage = activeTab === "applications" ? applicationStage : 1;
+  const shownApplications = applications.filter(a => matchesStage(a.status, stage));
+  function showGroup(index) {
+    setApplicationStage(index || 1);
+    setActiveTab(index === 0 ? "jobs" : "applications");
+  }
 
   /* =========================================================================
      VIEW 1: CANDIDATE LOGIN & REGISTRATION SITE
@@ -637,19 +649,11 @@ export default function CandidatePage({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
             {/* Left Column: Minimalist Value Presentation */}
             <div className="lg:col-span-7 space-y-6">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold">
-                <Sparkles size={13} className="text-emerald-600" />
-                <span>CANDIDATE RECRUITMENT SUITE</span>
-              </div>
-
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-slate-950 leading-[1.12]">
-                Verified code. <br />
-                Direct engineering access. <br />
-                <span className="text-emerald-600">No recruiter runarounds.</span>
+              <h1 className="text-4xl lg:text-6xl font-bold tracking-tight text-slate-950 leading-[1.08]">
+                Let your code<br /><span className="text-indigo-600">do the talking.</span>
               </h1>
-
-              <p className="text-base text-slate-600 max-w-lg leading-relaxed font-normal">
-                Northstar connects software engineers with high-velocity teams through real GitHub telemetry, structured technical profiles, and real-time application pipelines.
+              <p className="text-base text-slate-600 max-w-lg leading-relaxed">
+                Add your projects, find engineering roles, and follow your applications from one place.
               </p>
 
               {/* Minimal Value Pillars */}
@@ -658,9 +662,9 @@ export default function CandidatePage({
                   <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center mb-3">
                     <FileCheck2 size={17} />
                   </div>
-                  <h3 className="font-bold text-slate-900 text-sm mb-1">Direct Pipeline Status</h3>
+                  <h3 className="font-bold text-slate-900 text-sm mb-1">Application status</h3>
                   <p className="text-xs text-slate-500 leading-relaxed">
-                    Track your dossier live from review to technical interview without opaque wait times.
+                    Track each application from review to interview.
                   </p>
                 </div>
 
@@ -668,7 +672,7 @@ export default function CandidatePage({
                   <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-900 flex items-center justify-center mb-3">
                     <Github size={17} />
                   </div>
-                  <h3 className="font-bold text-slate-900 text-sm mb-1">GitHub Verified Telemetry</h3>
+                  <h3 className="font-bold text-slate-900 text-sm mb-1">GitHub projects</h3>
                   <p className="text-xs text-slate-500 leading-relaxed">
                     Highlight your actual PR contributions, commit frequency, and software architectures.
                   </p>
@@ -680,7 +684,7 @@ export default function CandidatePage({
                   </div>
                   <h3 className="font-bold text-slate-900 text-sm mb-1">1-Click Fast Apply</h3>
                   <p className="text-xs text-slate-500 leading-relaxed">
-                    Apply to verified engineering positions instantly using your synchronized candidate dossier.
+                    Apply to engineering roles using your saved profile.
                   </p>
                 </div>
 
@@ -751,7 +755,7 @@ export default function CandidatePage({
                   <p className="text-xs text-slate-500 mt-1">
                     {authMode === "login"
                       ? "Enter your credentials to access your dashboard and tracked roles."
-                      : "Start matching with tech teams using your verified code telemetry."}
+                      : "Create your profile to start applying."}
                   </p>
                 </div>
 
@@ -787,7 +791,7 @@ export default function CandidatePage({
                           value={authName}
                           onChange={(e) => setAuthName(e.target.value)}
                           placeholder="e.g. Alex Rivera"
-                          className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 outline-none transition"
+                          className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-emerald-100 outline-none transition"
                         />
                       </div>
                     </div>
@@ -805,7 +809,7 @@ export default function CandidatePage({
                         value={authEmail}
                         onChange={(e) => setAuthEmail(e.target.value)}
                         placeholder="alex@example.com"
-                        className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 outline-none transition"
+                        className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-emerald-100 outline-none transition"
                       />
                     </div>
                   </div>
@@ -823,7 +827,7 @@ export default function CandidatePage({
                         value={authPassword}
                         onChange={(e) => setAuthPassword(e.target.value)}
                         placeholder="••••••••"
-                        className="w-full pl-9 pr-9 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 outline-none transition"
+                        className="w-full pl-9 pr-9 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-emerald-100 outline-none transition"
                       />
                       <button
                         type="button"
@@ -850,7 +854,7 @@ export default function CandidatePage({
                             value={authHeadline}
                             onChange={(e) => setAuthHeadline(e.target.value)}
                             placeholder="e.g. Senior Full-Stack Engineer (TypeScript, Go)"
-                            className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 outline-none transition"
+                            className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-emerald-100 outline-none transition"
                           />
                         </div>
                       </div>
@@ -866,7 +870,7 @@ export default function CandidatePage({
                             value={authGithubUrl}
                             onChange={(e) => setAuthGithubUrl(e.target.value)}
                             placeholder="https://github.com/username"
-                            className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 outline-none transition"
+                            className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-emerald-100 outline-none transition"
                           />
                         </div>
                       </div>
@@ -915,13 +919,13 @@ export default function CandidatePage({
      ========================================================================= */
   return (
     <div className="candidate-dashboard min-h-screen bg-[#fafbfc] text-[#0f172a] pb-24 antialiased">
-      <Header page="candidate" user={user} activeTab={activeTab} onTabChange={setActiveTab} onLogout={onLogout} onProfileClick={() => setActiveTab("profile")} onRefresh={() => { fetchPortalJobs(); fetchPortalApplications(); }} syncing={jobsLoading || appsLoading} counts={{ jobs: jobs.length, applications: applications.length }} />
+      <Header page="candidate" user={user} activeTab={activeTab} onTabChange={tab => { setApplicationStage(1); setActiveTab(tab); }} onLogout={onLogout} onProfileClick={() => setActiveTab("profile")} onRefresh={() => { fetchPortalJobs(); fetchPortalApplications(); }} syncing={jobsLoading || appsLoading} counts={{ jobs: jobs.length, applications: applications.length }} />
       <section className="bg-white border-b border-slate-200/90 px-4 py-6 sm:px-6">
         <div className="mx-auto max-w-6xl">
           {/* Dossier Banner Card */}
-          <div className="bg-slate-950 text-white p-6 sm:p-7 rounded-3xl border border-slate-800 shadow-xl relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="profile-banner text-white p-6 sm:p-7 rounded-xl border border-slate-800 shadow-sm relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-6">
             {/* Subtle background glow */}
-            <div className="absolute top-0 right-0 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+            <div className="workspace-pixels pointer-events-none" />
 
             {/* Candidate Identity */}
             <div className="flex items-start sm:items-center gap-4 relative z-10">
@@ -944,7 +948,7 @@ export default function CandidatePage({
               ) : (
                 <div
                   onClick={() => setActiveTab("profile")}
-                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#c4f042] text-slate-950 font-black text-xl flex items-center justify-center shrink-0 shadow-md cursor-pointer hover:opacity-90 transition relative group"
+                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-indigo-100 text-indigo-900 font-black text-xl flex items-center justify-center shrink-0 shadow-md cursor-pointer hover:opacity-90 transition relative group"
                   title="Upload profile photo"
                 >
                   <span>{user.name ? user.name.slice(0, 2).toUpperCase() : "CD"}</span>
@@ -962,7 +966,7 @@ export default function CandidatePage({
                 </div>
 
                 <p className="text-xs sm:text-sm text-slate-300 font-medium">
-                  {user.headline || "Software Engineer • Seeking opportunities"}
+                  {user.headline || "Candidate profile"}
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 pt-1">
@@ -999,7 +1003,7 @@ export default function CandidatePage({
             <div className="flex flex-col sm:flex-row md:flex-col items-start md:items-end justify-between gap-3 border-t md:border-t-0 border-slate-800 pt-4 md:pt-0 shrink-0 relative z-10">
               <div className="text-left md:text-right">
                 <div className="text-[11px] text-slate-400 font-semibold mb-1">
-                  Dossier Completeness: <strong className="text-emerald-400">{profileCompletion.score}%</strong>
+                  Profile completion <strong className="text-emerald-400">{profileCompletion.score}%</strong>
                 </div>
                 <div className="w-36 h-1.5 bg-slate-800 rounded-full overflow-hidden">
                   <div
@@ -1014,57 +1018,22 @@ export default function CandidatePage({
                 onClick={() => setActiveTab("profile")}
                 className="text-xs font-bold text-slate-950 bg-white hover:bg-slate-100 px-3.5 py-1.5 rounded-xl transition shadow-sm"
               >
-                Edit Technical Dossier
+                Edit profile
               </button>
             </div>
           </div>
 
-          {/* KPI Metrics Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-white border border-slate-200/80 p-3.5 rounded-2xl shadow-sm">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                Applications Sent
-              </span>
-              <div className="flex items-baseline gap-1.5 mt-1">
-                <span className="text-2xl font-black text-slate-950">{stats.total}</span>
-                <span className="text-[11px] text-slate-400">tracked</span>
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200/80 p-3.5 rounded-2xl shadow-sm">
-              <span className="text-[11px] font-bold text-amber-600 uppercase tracking-wider block">
-                Under Review
-              </span>
-              <div className="flex items-baseline gap-1.5 mt-1">
-                <span className="text-2xl font-black text-amber-600">{stats.inReview}</span>
-                <span className="text-[11px] text-slate-400">active</span>
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200/80 p-3.5 rounded-2xl shadow-sm">
-              <span className="text-[11px] font-bold text-purple-600 uppercase tracking-wider block">
-                Interviewing / Offers
-              </span>
-              <div className="flex items-baseline gap-1.5 mt-1">
-                <span className="text-2xl font-black text-purple-600">
-                  {stats.interviewing + stats.accepted}
-                </span>
-                <span className="text-[11px] text-slate-400">advanced</span>
-              </div>
-            </div>
-
-            {/* Temporarily hidden: Available Roles KPI.
-            <div className="bg-white border border-slate-200/80 p-3.5 rounded-2xl shadow-sm">
-              <span className="text-[11px] font-bold text-emerald-600 uppercase tracking-wider block">
-                Available Roles
-              </span>
-              <div className="flex items-baseline gap-1.5 mt-1">
-                <span className="text-2xl font-black text-emerald-600">{jobs.length}</span>
-                <span className="text-[11px] text-slate-400">matching</span>
-              </div>
-            </div>
-            */}
-          </div>
+          <nav className="workspace-counts" aria-label="Application views">
+            {groups.map(({ label, count, icon: Icon }, index) => (
+              <button type="button" key={label} onClick={() => showGroup(index)}
+                aria-pressed={index === 0 ? activeTab === "jobs" : activeTab === "applications" && stage === index}>
+                <Icon size={17} />
+                <span>{label}</span>
+                <b>{count}</b>
+                <ArrowUpRight size={16} />
+              </button>
+            ))}
+          </nav>
         </div>
       </section>
 
@@ -1075,8 +1044,15 @@ export default function CandidatePage({
            =================================================================== */}
         {activeTab === "jobs" && (
           <section className="space-y-5">
+            <div className="jobs-title">
+              <h2>Explore roles <small aria-live="polite">{filteredJobs.length}</small></h2>
+              <div role="group" aria-label="Job layout">
+                <button type="button" aria-pressed={!compact} onClick={() => setCompact(false)} aria-label="Card view" title="Card view"><LayoutGrid size={18}/></button>
+                <button type="button" aria-pressed={compact} onClick={() => setCompact(true)} aria-label="List view" title="List view"><List size={19}/></button>
+              </div>
+            </div>
             {/* Filter Bar */}
-            <div className="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row gap-3 items-center justify-between">
+            <div className="role-filters bg-white p-3 sm:p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row gap-3 items-center justify-between">
               {/* Search Field */}
               <div className="relative w-full md:w-80 flex items-center">
                 <Search size={15} className="absolute left-3 text-slate-400 pointer-events-none" />
@@ -1085,13 +1061,13 @@ export default function CandidatePage({
                   placeholder="Filter by role, skills, keywords..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-9 pr-7 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 outline-none transition"
+                  className="w-full pl-9 pr-7 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-500 outline-none transition"
                 />
                 {searchTerm && (
                   <button
                     type="button"
                     onClick={() => setSearchTerm("")}
-                    className="absolute right-2.5 text-slate-400 hover:text-slate-600"
+                    aria-label="Clear search" className="absolute right-2.5 text-slate-400 hover:text-slate-600"
                   >
                     <X size={13} />
                   </button>
@@ -1106,6 +1082,7 @@ export default function CandidatePage({
                 {WORKPLACES.map((wp) => (
                   <button
                     key={wp}
+                    aria-pressed={selectedWorkplace === wp}
                     type="button"
                     onClick={() => setSelectedWorkplace(wp)}
                     className={`text-xs font-semibold px-2.5 py-1.5 rounded-lg transition whitespace-nowrap ${
@@ -1124,7 +1101,7 @@ export default function CandidatePage({
             {jobsLoading ? (
               <div className="py-20 text-center text-slate-400">
                 <RefreshCw size={22} className="animate-spin mx-auto mb-2.5 text-emerald-600" />
-                <p className="text-xs font-medium">Scanning live tech roles...</p>
+                <p className="text-xs font-medium">Loading open roles…</p>
               </div>
             ) : jobsError ? (
               <div className="p-5 bg-rose-50 border border-rose-200 rounded-2xl text-rose-700 text-xs">
@@ -1132,7 +1109,7 @@ export default function CandidatePage({
                 <p>{jobsError}</p>
               </div>
             ) : filteredJobs.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              <div className={compact ? "job-results compact" : "job-results grid grid-cols-1 md:grid-cols-2 gap-3.5"}>
                 {filteredJobs.map((job) => {
                   const appliedStatus = appliedJobIdsMap.get(String(job._id));
                   const isApplied = Boolean(appliedStatus);
@@ -1142,9 +1119,9 @@ export default function CandidatePage({
                       key={job._id}
                       className="relative bg-white border border-slate-200/80 hover:border-slate-300 rounded-2xl p-4 sm:p-5 shadow-sm hover:shadow transition flex flex-col justify-between"
                     >
-                      <div className={isApplied ? "blur-[1px] opacity-75" : ""}>
+                      <div className="role-info">
                         {/* Company Badge & Title */}
-                        <div className={`flex items-start justify-between gap-3 mb-2.5 ${isApplied ? "pr-28" : ""}`}>
+                        <div className="flex items-start justify-between gap-3 mb-2.5">
                           <div className="flex items-center gap-3">
                             <div
                               className="w-10 h-10 rounded-xl text-white font-extrabold text-xs flex items-center justify-center shrink-0 shadow-sm"
@@ -1161,8 +1138,12 @@ export default function CandidatePage({
                             </div>
                           </div>
 
-                          {!isApplied && (
-                            <span className="text-[11px] font-semibold text-slate-400 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md">
+                          {isApplied ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200">
+                              <Check size={11} /> Applied
+                            </span>
+                          ) : (
+                            <span className="text-[11px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-md">
                               {job.workplace}
                             </span>
                           )}
@@ -1205,14 +1186,8 @@ export default function CandidatePage({
                         )}
                       </div>
 
-                      {isApplied && (
-                        <span className="absolute right-4 top-4 z-10 inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200">
-                          <Check size={11} /> Applied
-                        </span>
-                      )}
-
                       {/* Card Bottom Actions */}
-                      <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+                      <div className="role-actions pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
                         <button
                           type="button"
                           onClick={() => setSelectedJob(job)}
@@ -1236,7 +1211,7 @@ export default function CandidatePage({
                         {isApplied ? (
                           <button
                             type="button"
-                            onClick={() => setActiveTab("applications")}
+                            onClick={() => showGroup(1)}
                             className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:text-emerald-800 transition"
                           >
                             <span>Track Application</span>
@@ -1290,9 +1265,9 @@ export default function CandidatePage({
             <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-bold text-slate-950">
-                  Application Pipeline <span className="ml-1 inline-flex min-w-6 items-center justify-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">{applications.length}</span>
+                  {groups[stage].label} <span className="ml-1 inline-flex min-w-6 items-center justify-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">{shownApplications.length}</span>
                 </h2>
-                <p className="text-xs text-slate-500">Live progress tracker direct from hiring teams.</p>
+                <p className="text-xs text-slate-500">Latest status from each hiring team.</p>
               </div>
               <button
                 type="button"
@@ -1304,6 +1279,7 @@ export default function CandidatePage({
               </button>
             </div>
 
+            {stage > 1 && <button type="button" className="stage-reset" onClick={() => showGroup(1)}>Show all applications <X size={14}/></button>}
             {appsLoading ? (
               <div className="py-20 text-center text-slate-400">
                 <RefreshCw size={22} className="animate-spin mx-auto mb-2.5 text-emerald-600" />
@@ -1314,9 +1290,11 @@ export default function CandidatePage({
                 <p className="font-bold mb-1">Failed to load pipeline</p>
                 <p>{appsError}</p>
               </div>
-            ) : applications.length > 0 ? (
+            ) : stage > 1 && !shownApplications.length ? (
+              <div className="stage-empty">No applications in this stage yet.</div>
+            ) : shownApplications.length > 0 ? (
               <div className="space-y-3">
-                {applications.map((app) => {
+                {shownApplications.map((app) => {
                   const job = app.job || {};
                   const statusConfig = getCandidateStatusConfig(app.status);
 
@@ -1436,7 +1414,7 @@ export default function CandidatePage({
                 <Layers size={32} className="mx-auto mb-2 text-slate-300" />
                 <h3 className="text-sm font-bold text-slate-800 mb-1">No applications yet</h3>
                 <p className="text-xs text-slate-500 max-w-sm mx-auto mb-4">
-                  Browse open tech roles and submit fast applications using your verified candidate dossier.
+                  Browse open roles and apply with your saved profile.
                 </p>
                 <button
                   type="button"
@@ -1458,10 +1436,10 @@ export default function CandidatePage({
             <div className="border-b border-slate-100 pb-4 flex items-center justify-between">
               <div>
                 <h2 className="text-lg font-extrabold text-slate-950 tracking-tight">
-                  Candidate Technical Dossier
+                  Candidate profile
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Your engineering stack, telemetry, and portfolio visible to hiring leaders.
+                  Share your skills, portfolio, and projects with hiring teams.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -1539,7 +1517,7 @@ export default function CandidatePage({
                       className="w-20 h-20 rounded-2xl object-cover border-2 border-emerald-500/40 shadow-sm"
                     />
                   ) : (
-                    <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#c4f042] to-emerald-400 text-slate-950 font-black text-2xl flex items-center justify-center shadow-sm">
+                    <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-indigo-100 to-indigo-200 text-slate-950 font-black text-2xl flex items-center justify-center shadow-sm">
                       {user.name ? user.name.slice(0, 2).toUpperCase() : "CD"}
                     </div>
                   )}
@@ -1626,7 +1604,7 @@ export default function CandidatePage({
                     required
                     value={profileName}
                     onChange={(e) => setProfileName(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 outline-none transition"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-500 outline-none transition"
                   />
                 </div>
                 <div>
@@ -1638,7 +1616,7 @@ export default function CandidatePage({
                     placeholder="e.g. San Francisco, CA or Remote"
                     value={profileLocation}
                     onChange={(e) => setProfileLocation(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 outline-none transition"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-500 outline-none transition"
                   />
                 </div>
               </div>
@@ -1652,7 +1630,7 @@ export default function CandidatePage({
                   placeholder="e.g. Senior Distributed Systems Engineer • Go, Rust, Kafka"
                   value={profileHeadline}
                   onChange={(e) => setProfileHeadline(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 outline-none transition"
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-500 outline-none transition"
                 />
               </div>
 
@@ -1669,7 +1647,7 @@ export default function CandidatePage({
                       placeholder="https://github.com/username"
                       value={profileGithub}
                       onChange={(e) => setProfileGithub(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 outline-none transition"
+                      className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-500 outline-none transition"
                     />
                   </div>
                 </div>
@@ -1685,7 +1663,7 @@ export default function CandidatePage({
                       placeholder="https://portfolio.dev"
                       value={profilePortfolio}
                       onChange={(e) => setProfilePortfolio(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 outline-none transition"
+                      className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-500 outline-none transition"
                     />
                   </div>
                 </div>
@@ -1828,7 +1806,7 @@ export default function CandidatePage({
                       placeholder="https://drive.google.com/... or ReadCV"
                       value={profileResume.startsWith("http") ? profileResume : ""}
                       onChange={(e) => setProfileResume(e.target.value)}
-                      className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:border-emerald-500 outline-none transition"
+                      className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:border-indigo-500 outline-none transition"
                     />
                   </div>
 
@@ -1842,7 +1820,7 @@ export default function CandidatePage({
                       max="50"
                       value={profileExp}
                       onChange={(e) => setProfileExp(e.target.value)}
-                      className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:border-emerald-500 outline-none transition"
+                      className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:border-indigo-500 outline-none transition"
                     />
                   </div>
                 </div>
@@ -1886,7 +1864,7 @@ export default function CandidatePage({
                           handleAddSkill(e);
                         }
                       }}
-                      className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:border-emerald-500 outline-none transition"
+                      className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:border-indigo-500 outline-none transition"
                     />
                     <button
                       type="button"
@@ -1908,7 +1886,7 @@ export default function CandidatePage({
                   placeholder="Share a brief overview of systems you've built, problems you like tackling, or open source repositories..."
                   value={profileBio}
                   onChange={(e) => setProfileBio(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-emerald-500 outline-none transition resize-y"
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-500 outline-none transition resize-y"
                 />
               </div>
 
@@ -1925,7 +1903,7 @@ export default function CandidatePage({
                   disabled={profileSaving}
                   className="px-5 py-2 text-xs font-bold text-white bg-slate-950 hover:bg-slate-900 disabled:opacity-60 rounded-xl shadow-sm transition flex items-center gap-1.5"
                 >
-                  <span>{profileSaving ? "Saving..." : "Save Dossier"}</span>
+                  <span>{profileSaving ? "Saving..." : "Save profile"}</span>
                 </button>
               </div>
             </form>

@@ -86,7 +86,7 @@ export default function RecruiterPage() {
     (total, job) => total + (job.applicantCount || 0),
     0,
   );
-  const profileComplete = getRecruiterProfileCompleteness(user).isComplete;
+  const profileComplete = getRecruiterProfileCompleteness(user ?? {}).isComplete;
   const openJobForm = (job = null) => {
     if (!job && !profileComplete) {
       setJobPostNotice("Complete your recruiter profile before posting a job. Open Profile in the header to finish the missing details.");

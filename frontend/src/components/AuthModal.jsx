@@ -164,21 +164,21 @@ export default function AuthModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative w-full max-w-[370px] rounded-2xl border border-[#e4e4e7] bg-white p-5 sm:p-6 shadow-xl transition-all">
+      <div className="relative w-full max-w-[410px] rounded-xl border border-[#e2e8f0] bg-white p-5 sm:p-6 shadow-xl transition-all">
         {/* Header: Brand Mark + Title + Close Button */}
-        <div className="flex items-center justify-between pb-3 border-b border-[#e4e4e7]/70">
+        <div className="flex items-center justify-between pb-3 border-b border-[#e2e8f0]/70">
           <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#18181b] font-mono text-xs font-bold text-[#c3c0ff]">
-              λ
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#101114] font-mono text-xs font-bold text-[#c3c0ff]">
+              <img src={import.meta.env.VITE_APP_LOGO_URL || "/logo.svg"} alt="" className="h-full w-full rounded-lg object-cover" />
             </div>
-            <h2 id="auth-modal-title" className="font-sans text-[16px] font-bold text-[#18181b]">
+            <h2 id="auth-modal-title" className="font-sans text-[18px] font-bold text-[#101114]">
               {mode === "login" ? "Sign in to HireMe" : "Create Account"}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-7 w-7 items-center justify-center rounded-full text-[#71717a] hover:bg-[#f4f3f0] hover:text-[#18181b] transition-colors"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-[#71717a] hover:bg-[#f8fafc] hover:text-[#101114] transition-colors"
             aria-label="Close dialog"
           >
             <X size={16} />
@@ -186,7 +186,7 @@ export default function AuthModal({
         </div>
 
         {/* Role Switcher Tabs */}
-        <div className="mt-4 flex rounded-xl bg-[#f4f3f0] p-1 border border-[#e4e4e7]/60" role="tablist">
+        <div className="mt-4 flex rounded-lg bg-[#f8fafc] p-1 border border-[#e2e8f0]/60" role="tablist">
           <button
             type="button"
             role="tab"
@@ -197,8 +197,8 @@ export default function AuthModal({
             }}
             className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-[12px] font-medium transition-all ${
               role === "company"
-                ? "bg-white text-[#18181b] shadow-xs font-semibold"
-                : "text-[#71717a] hover:text-[#18181b]"
+                ? "bg-white text-[#101114] shadow-xs font-semibold"
+                : "text-[#71717a] hover:text-[#101114]"
             }`}
           >
             <Briefcase size={13} className={role === "company" ? "text-[#4f46e5]" : ""} />
@@ -214,8 +214,8 @@ export default function AuthModal({
             }}
             className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-[12px] font-medium transition-all ${
               role === "candidate"
-                ? "bg-white text-[#18181b] shadow-xs font-semibold"
-                : "text-[#71717a] hover:text-[#18181b]"
+                ? "bg-white text-[#101114] shadow-xs font-semibold"
+                : "text-[#71717a] hover:text-[#101114]"
             }`}
           >
             <Code2 size={13} className={role === "candidate" ? "text-[#4f46e5]" : ""} />
@@ -227,7 +227,7 @@ export default function AuthModal({
         <button
           type="button"
           onClick={handleGithubLogin}
-          className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#18181b] py-2.5 px-3 text-[13px] font-semibold text-white shadow-xs transition-all hover:bg-[#27272a] active:scale-[0.98]"
+          className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-lg bg-[#101114] py-2.5 px-3 text-sm font-semibold text-white shadow-xs transition-all hover:bg-[#27272a] active:scale-[0.98]"
         >
           <svg aria-hidden="true" className="h-4 w-4 fill-current" viewBox="0 0 24 24">
             <path
@@ -241,7 +241,7 @@ export default function AuthModal({
 
         {/* Minimal Divider */}
         <div className="relative my-3 flex items-center justify-center">
-          <div className="w-full border-t border-[#e4e4e7]" />
+          <div className="w-full border-t border-[#e2e8f0]" />
           <span className="absolute bg-white px-2.5 font-mono text-[10px] uppercase tracking-wider text-[#71717a]">
             or with email
           </span>
@@ -249,7 +249,7 @@ export default function AuthModal({
 
         {/* Error Feedback */}
         {(error || validationErrors.length > 0) && (
-          <div className="mb-2.5 rounded-xl border border-red-200 bg-red-50 p-2.5 text-[12px] text-red-700 shadow-2xs">
+          <div className="mb-2.5 rounded-lg border border-red-200 bg-red-50 p-2.5 text-[12px] text-red-700 shadow-2xs">
             {error && (
               <p className={`font-semibold ${validationErrors.length > 0 ? "mb-1" : ""}`}>
                 {error}
@@ -271,7 +271,7 @@ export default function AuthModal({
         <form onSubmit={handleSubmit} className="space-y-2.5">
           {mode === "register" && (
             <div>
-              <label className="block text-[11px] font-medium text-[#18181b] mb-1" htmlFor="auth-name">
+              <label className="block text-xs font-medium text-[#101114] mb-1" htmlFor="auth-name">
                 Full Name
               </label>
               <div className="relative flex items-center">
@@ -283,14 +283,14 @@ export default function AuthModal({
                   placeholder="Alex Rivera"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded-xl border border-[#e4e4e7] bg-[#f4f3f0] py-2 pl-8 pr-3 text-[13px] text-[#18181b] outline-none transition-all placeholder:text-[#a1a1aa] focus:border-[#4f46e5] focus:bg-white"
+                  className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] py-2 pl-8 pr-3 text-sm text-[#101114] outline-none transition-all placeholder:text-[#a1a1aa] focus:border-[#4f46e5] focus:bg-white"
                 />
               </div>
             </div>
           )}
 
           <div>
-            <label className="block text-[11px] font-medium text-[#18181b] mb-1" htmlFor="auth-email">
+            <label className="block text-xs font-medium text-[#101114] mb-1" htmlFor="auth-email">
               {role === "company" ? "Work Email" : "Email Address"}
             </label>
             <div className="relative flex items-center">
@@ -302,13 +302,13 @@ export default function AuthModal({
                 placeholder={role === "company" ? "recruiter@company.com" : "developer@example.com"}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-xl border border-[#e4e4e7] bg-[#f4f3f0] py-2 pl-8 pr-3 text-[13px] text-[#18181b] outline-none transition-all placeholder:text-[#a1a1aa] focus:border-[#4f46e5] focus:bg-white"
+                className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] py-2 pl-8 pr-3 text-sm text-[#101114] outline-none transition-all placeholder:text-[#a1a1aa] focus:border-[#4f46e5] focus:bg-white"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-[11px] font-medium text-[#18181b] mb-1" htmlFor="auth-password">
+            <label className="block text-xs font-medium text-[#101114] mb-1" htmlFor="auth-password">
               Password
             </label>
             <div className="relative flex items-center">
@@ -321,12 +321,12 @@ export default function AuthModal({
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-[#e4e4e7] bg-[#f4f3f0] py-2 pl-8 pr-9 text-[13px] text-[#18181b] outline-none transition-all placeholder:text-[#a1a1aa] focus:border-[#4f46e5] focus:bg-white"
+                className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] py-2 pl-8 pr-9 text-sm text-[#101114] outline-none transition-all placeholder:text-[#a1a1aa] focus:border-[#4f46e5] focus:bg-white"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                className="absolute right-2.5 flex items-center justify-center text-[#71717a] hover:text-[#18181b] transition-colors p-1"
+                className="absolute right-2.5 flex items-center justify-center text-[#71717a] hover:text-[#101114] transition-colors p-1"
                 aria-label={showPassword ? "Hide password" : "Show password"}
                 tabIndex={-1}
               >
@@ -337,7 +337,7 @@ export default function AuthModal({
 
           {mode === "register" && role === "candidate" && (
             <div>
-              <label className="block text-[11px] font-medium text-[#18181b] mb-1" htmlFor="auth-headline">
+              <label className="block text-xs font-medium text-[#101114] mb-1" htmlFor="auth-headline">
                 Headline / Title
               </label>
               <input
@@ -346,14 +346,14 @@ export default function AuthModal({
                 placeholder="Senior Distributed Systems Engineer"
                 value={headline}
                 onChange={(e) => setHeadline(e.target.value)}
-                className="w-full rounded-xl border border-[#e4e4e7] bg-[#f4f3f0] px-3 py-2 text-[13px] text-[#18181b] outline-none transition-all placeholder:text-[#a1a1aa] focus:border-[#4f46e5] focus:bg-white"
+                className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 text-sm text-[#101114] outline-none transition-all placeholder:text-[#a1a1aa] focus:border-[#4f46e5] focus:bg-white"
               />
             </div>
           )}
 
           {mode === "register" && role === "company" && (
             <div>
-              <label className="block text-[11px] font-medium text-[#18181b] mb-1" htmlFor="auth-company">
+              <label className="block text-xs font-medium text-[#101114] mb-1" htmlFor="auth-company">
                 Organization / Company Name
               </label>
               <input
@@ -363,7 +363,7 @@ export default function AuthModal({
                 placeholder="Monad Systems"
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
-                className="w-full rounded-xl border border-[#e4e4e7] bg-[#f4f3f0] px-3 py-2 text-[13px] text-[#18181b] outline-none transition-all placeholder:text-[#a1a1aa] focus:border-[#4f46e5] focus:bg-white"
+                className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 text-sm text-[#101114] outline-none transition-all placeholder:text-[#a1a1aa] focus:border-[#4f46e5] focus:bg-white"
               />
             </div>
           )}
@@ -372,7 +372,7 @@ export default function AuthModal({
           <button
             type="submit"
             disabled={loading}
-            className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#4f46e5] py-2.5 text-[13px] font-semibold text-white shadow-xs transition-all hover:bg-[#4338ca] active:scale-[0.98] disabled:opacity-50"
+            className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#4f46e5] py-2.5 text-sm font-semibold text-white shadow-xs transition-all hover:bg-[#4338ca] active:scale-[0.98] disabled:opacity-50"
           >
             <span>{loading ? "Verifying..." : mode === "login" ? "Sign In" : "Create Account"}</span>
             {!loading && <ArrowRight size={14} />}
@@ -380,14 +380,14 @@ export default function AuthModal({
         </form>
 
         {/* Footer: Mode Switcher + Demo Pills */}
-        <div className="mt-3.5 flex items-center justify-between border-t border-[#e4e4e7]/60 pt-3 text-[11px]">
+        <div className="mt-3.5 flex flex-wrap gap-2 items-center justify-between border-t border-[#e2e8f0]/60 pt-3 text-xs">
           <button
             type="button"
             onClick={() => {
               setMode(mode === "login" ? "register" : "login");
               clearErrors();
             }}
-            className="text-[#52525b] hover:text-[#18181b]"
+            className="text-[#52525b] hover:text-[#101114]"
           >
             {mode === "login" ? (
               <>
@@ -405,14 +405,14 @@ export default function AuthModal({
             <button
               type="button"
               onClick={() => handleFillDemo("candidate")}
-              className="rounded bg-[#f4f3f0] px-1.5 py-0.5 text-[10px] text-[#52525b] hover:bg-[#e4e4e7] transition"
+              className="rounded bg-[#f8fafc] px-1.5 py-0.5 text-[10px] text-[#52525b] hover:bg-[#e2e8f0] transition"
             >
               Candidate
             </button>
             <button
               type="button"
               onClick={() => handleFillDemo("company")}
-              className="rounded bg-[#f4f3f0] px-1.5 py-0.5 text-[10px] text-[#52525b] hover:bg-[#e4e4e7] transition"
+              className="rounded bg-[#f8fafc] px-1.5 py-0.5 text-[10px] text-[#52525b] hover:bg-[#e2e8f0] transition"
             >
               Recruiter
             </button>

@@ -82,7 +82,7 @@ export default function Improvement() {
             Platform Improvements
           </h2>
           <p className="mt-2 text-base text-slate-500 max-w-xl">
-            Have an idea to make Northstar better? Share your feedback below. Both candidates and hiring teams can submit and track ideas.
+            Have an idea to make HireMe better? Share your feedback below. Both candidates and hiring teams can submit and track ideas.
           </p>
         </div>
       </div>
