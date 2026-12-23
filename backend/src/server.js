@@ -1,6 +1,6 @@
 import "dotenv/config";
 import mongoose from "mongoose";
-import { app } from "./app.js";
+import { app } from "./expressApp.js";
 import { validateRuntime } from "./config/runtime.js";
 import Application from "./models/Application.js";
 import Candidate from "./models/Candidate.js";

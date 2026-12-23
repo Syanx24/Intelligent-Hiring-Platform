@@ -19,7 +19,7 @@ Object.assign(process.env, {
   JWT_SECRET: randomBytes(32).toString("hex"),
   ABOUT_US_ADMIN_PASSWORD: "test-password",
 });
-const { app } = await import("./src/app.js");
+const { app } = await import("./src/expressApp.js");
 const { default: cloudinary } = await import("./src/config/cloudinary.js");
 const { validateRuntime } = await import("./src/config/runtime.js");
 const assets = new Map();
